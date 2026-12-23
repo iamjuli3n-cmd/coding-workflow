@@ -1,0 +1,115 @@
+"""Commande `orchestrateur`.
+
+Codes de sortie : 0 terminé, 1 au moins un ticket bloqué, 2 refus, 130 pause.
+"""
+
+import argparse
+import io
+import os
+import signal
+import sys
+import threading
+from collections.abc import Sequence
+from pathlib import Path
+from typing import NoReturn
+
+from orchestrateur.boucle import executer_lot, rapport_blocage
+from orchestrateur.etat import Etat, EtatIllisible
+from orchestrateur.faux import FauxAgent, FauxControles, lire_scenario
+from orchestrateur.lecture import lire_dossier
+from orchestrateur.lot import Choix
+from orchestrateur.modele import Refus, Statut
+
+
+def main(arguments: Sequence[str] | None = None) -> int:
+    for flux in (sys.stdout, sys.stderr):
+        if isinstance(flux, io.TextIOWrapper):
+            flux.reconfigure(encoding="utf-8")  # Windows n'est pas en UTF-8 par défaut
+    options = _analyseur().parse_args(arguments)
+    try:
+        if options.commande == "interface":
+            return _ouvrir_interface(options)
+        return _lancer(options)
+    except (Refus, EtatIllisible) as erreur:
+        print(erreur, file=sys.stderr)
+        return 2
+
+
+def _analyseur() -> argparse.ArgumentParser:
+    analyseur = argparse.ArgumentParser(prog="orchestrateur")
+    commandes = analyseur.add_subparsers(dest="commande", required=True)
+    lancer = commandes.add_parser("lancer", help="exécuter des tickets (tout par défaut)")
+    choix = lancer.add_mutually_exclusive_group()
+    choix.add_argument("--ticket", type=int, help="un seul ticket")
+    choix.add_argument("--nombre", type=int, help="au plus N tickets")
+    choix.add_argument("--feature", help="tous les tickets d'une feature")
+    interface = commandes.add_parser("interface", help="ouvrir l'interface")
+    for commande in (lancer, interface):
+        commande.add_argument("--tickets", type=Path, required=True, help="dossier des tickets")
+        commande.add_argument("--scenario", type=Path, required=True, help="scénario du faux agent")
+        commande.add_argument(
+            "--etat",
+            type=Path,
+            default=Path(".orchestrateur"),
+            help="dossier de l'état et des logs",
+        )
+    return analyseur
+
+
+def _lancer(options: argparse.Namespace) -> int:
+    choix = Choix(options.ticket, options.nombre, options.feature)
+    tickets = lire_dossier(options.tickets)
+    scenario = lire_scenario(options.scenario, couper=_tuer_le_programme)
+
+    lances: set[int] = set()
+
+    def afficher(numero: int, message: str) -> None:
+        lances.add(numero)
+        print(f"  [{numero}] {message}", file=sys.stderr, flush=True)
+
+    etat = Etat(options.etat, afficher)
+    pause = threading.Event()
+
+    def demander_pause(*_: object) -> None:
+        pause.set()
+        print("  pause demandée : fin de l'étape en cours", file=sys.stderr, flush=True)
+
+    ancien = signal.signal(signal.SIGINT, demander_pause)
+    try:
+        executer_lot(tickets, choix, FauxAgent(scenario), FauxControles(scenario), etat, pause)
+    finally:
+        signal.signal(signal.SIGINT, ancien)
+
+    concernes = [
+        t for t in tickets if (t.numero in lances if choix.nombre is not None else choix.retient(t))
+    ]
+    for ticket in concernes:
+        print(f"Ticket {ticket.numero} : {etat.statut(ticket.numero)}")
+    bloques = [t for t in concernes if etat.statut(t.numero) is Statut.BLOQUE]
+    for ticket in bloques:
+        print(f"\n{rapport_blocage(ticket, etat)}")
+    if pause.is_set():
+        print("En pause : relancer la même commande pour reprendre")
+        return 130
+    return 1 if bloques else 0
+
+
+def _ouvrir_interface(options: argparse.Namespace) -> int:
+    from orchestrateur.interface import Interface  # Textual est inutile pour `lancer`
+
+    scenario = lire_scenario(options.scenario, couper=_tuer_l_interface)
+    agent, controles = FauxAgent(scenario), FauxControles(scenario)
+    Interface(options.tickets, agent, controles, Etat(options.etat)).run()
+    return 0
+
+
+def _tuer_l_interface() -> NoReturn:
+    # Rend le terminal utilisable : écran normal, curseur visible, souris libérée.
+    if sys.__stdout__ is not None:
+        sys.__stdout__.write("\x1b[?1049l\x1b[?25h\x1b[?1000l\x1b[?1003l\x1b[?1006l")
+        sys.__stdout__.flush()
+    _tuer_le_programme()
+
+
+def _tuer_le_programme() -> NoReturn:
+    os._exit(9)  # aucun nettoyage, comme une vraie coupure

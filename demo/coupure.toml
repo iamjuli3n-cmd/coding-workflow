@@ -1,0 +1,6 @@
+# Le programme est tué pendant les contrôles du ticket 2.
+# Relancer ensuite avec succes.toml.
+duree_etape = 0.5
+
+[ticket-2.tentative-0]
+controles = "coupure"

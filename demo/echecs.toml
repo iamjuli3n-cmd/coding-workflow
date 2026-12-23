@@ -1,0 +1,17 @@
+# 1 se corrige une fois, 2 se bloque : 4 reste à faire, 3 continue.
+duree_etape = 0.5
+
+[ticket-1.tentative-0]
+controles = "echec : test_prix_negatif"
+
+[ticket-2.tentative-0]
+controles = "echec : test_total"
+
+[ticket-2.tentative-1]
+relecture = "echec : la remise n'est pas appliquée"
+
+[ticket-2.tentative-2]
+controles = "echec : test_total"
+
+[ticket-2.tentative-3]
+controles = "echec : test_arrondi"
