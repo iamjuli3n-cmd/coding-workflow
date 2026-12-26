@@ -2,6 +2,15 @@
 
 Exécute des tickets dans l'ordre de leurs dépendances. Pour l'instant avec un **faux agent**, qui rejoue un scénario. Conception : `docs/CONCEPTION.md`.
 
+## Où on en est (2026-12-26)
+
+- **Fait** : l'orchestrateur et son interface avec un faux agent (étape 2 du § 14), et le mini-repo d'essai (`mini-repo/`, expliqué dans `mini-repo/ATTENDU.md`).
+- **Prochaine étape** : l'essai réel de Qwen4 sur la tour (étape 3), dès qu'elle est accessible.
+- **Faisable sans la tour** :
+  1. écrire `rust.md`, les règles de code données au codeur et au relecteur (§ 7) ;
+  2. écrire la procédure d'essai : installer `llama-server`, OpenCode et Qwen4, lancer les 5 tickets, noter les mesures du § 12 et enregistrer les décisions (§ 19).
+- **À décider** : où placer dans le § 14 l'écriture des tests par le modèle testeur (§ 5.2), et quand mettre ce repo sur GitHub en privé, utile pour le récupérer sur la tour.
+
 ## Essayer l'interface
 
 Dans PowerShell, depuis le dossier du projet :
@@ -43,4 +52,5 @@ uv run --system-certs orchestrateur lancer --tickets demo/tickets --scenario dem
 ```powershell
 uv run --system-certs pytest
 uv run --system-certs ruff check
+uv run --system-certs python mini-repo/verifier.py
 ```

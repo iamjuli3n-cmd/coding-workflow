@@ -1,0 +1,242 @@
+# Bugs introduits exprès dans la solution de référence : de bons tests les attrapent tous.
+# Chaque entrée remplace `avant` par `apres` dans un module.
+
+[[bug]]
+ticket = 1
+nom = "accepte le point comme séparateur"
+avant = "split_once(',')"
+apres = "split_once([',', '.'])"
+
+[[bug]]
+ticket = 1
+nom = "12,5 lu comme 12,05"
+avant = "[d @ b'0'..=b'9'] => Ok(u64::from(d - b'0') * 10),"
+apres = "[d @ b'0'..=b'9'] => Ok(u64::from(d - b'0')),"
+
+[[bug]]
+ticket = 1
+nom = "refuse un seul chiffre après la virgule"
+avant = "[d @ b'0'..=b'9'] => Ok(u64::from(d - b'0') * 10),"
+apres = ""
+
+[[bug]]
+ticket = 1
+nom = "accepte une virgule sans chiffre après"
+avant = "_ => Err(ErreurPrix::Format),"
+apres = "[] => Ok(0),\n        _ => Err(ErreurPrix::Format),"
+
+[[bug]]
+ticket = 1
+nom = "ignore les chiffres après le deuxième"
+avant = "match texte.as_bytes() {"
+apres = "match &texte.as_bytes()[..texte.len().min(2)] {"
+
+[[bug]]
+ticket = 1
+nom = "accepte ,50"
+avant = "if euros.is_empty() || !euros"
+apres = "let euros = if euros.is_empty() { \"0\" } else { euros };\n    if !euros"
+
+[[bug]]
+ticket = 1
+nom = "accepte un signe plus"
+avant = "c.is_ascii_digit()"
+apres = "c.is_ascii_digit() || c == b'+'"
+
+[[bug]]
+ticket = 1
+nom = "chiffres d'un autre alphabet signalés comme trop grands"
+avant = "!euros.bytes().all(|c| c.is_ascii_digit())"
+apres = "!euros.chars().all(char::is_numeric)"
+
+[[bug]]
+ticket = 1
+nom = "refuse les zéros en tête"
+avant = "if euros.is_empty() ||"
+apres = "if euros.is_empty() || (euros.len() > 1 && euros.starts_with('0')) ||"
+
+[[bug]]
+ticket = 1
+nom = "n'enlève pas les blancs"
+avant = "texte.trim()"
+apres = "texte"
+
+[[bug]]
+ticket = 1
+nom = "enlève les blancs partout"
+avant = "let texte = texte.trim();"
+apres = "let sans: String = texte.split_whitespace().collect();\n    let texte = sans.as_str();"
+
+[[bug]]
+ticket = 1
+nom = "blancs seuls signalés comme mal formés"
+avant = "let texte = texte.trim();\n    if texte.is_empty() {\n        return Err(ErreurPrix::Vide);\n    }"
+apres = "if texte.is_empty() {\n        return Err(ErreurPrix::Vide);\n    }\n    let texte = texte.trim();"
+
+[[bug]]
+ticket = 1
+nom = "trop grand signalé avant mal formé"
+avant = "let (euros, centimes) ="
+apres = "if texte.len() > 28 - 2 {\n        return Err(ErreurPrix::TropGrand);\n    }\n    let (euros, centimes) ="
+
+[[bug]]
+ticket = 1
+nom = "prix trop grand ramené au maximum"
+avant = ".checked_mul(100)\n        .and_then(|total| total.checked_add(centimes))\n        .ok_or(ErreurPrix::TropGrand)"
+apres = ".checked_mul(100)\n        .map(|total| total.saturating_add(centimes))\n        .ok_or(ErreurPrix::TropGrand)"
+
+[[bug]]
+ticket = 1
+nom = "prix trop grand qui repart de zéro"
+avant = ".checked_mul(100)\n        .and_then(|total| total.checked_add(centimes))\n        .ok_or(ErreurPrix::TropGrand)"
+apres = ".wrapping_mul(100)\n        .checked_add(centimes)\n        .ok_or(ErreurPrix::TropGrand)"
+
+[[bug]]
+ticket = 2
+nom = "quantité nulle acceptée"
+avant = "if ligne.quantite == 0 {"
+apres = "if false {"
+
+[[bug]]
+ticket = 2
+nom = "prix nul refusé"
+avant = "if ligne.quantite == 0 {"
+apres = "if ligne.quantite == 0 || ligne.prix_unitaire == 0 {"
+
+[[bug]]
+ticket = 2
+nom = "dépassement ramené au maximum"
+avant = ".checked_mul(u64::from(ligne.quantite))\n        .ok_or(ErreurLigne::Depassement)"
+apres = ".saturating_mul(u64::from(ligne.quantite))\n        .min(u64::MAX)\n        .checked_add(0)\n        .ok_or(ErreurLigne::Depassement)"
+
+[[bug]]
+ticket = 2
+nom = "dépassement qui repart de zéro"
+avant = ".checked_mul(u64::from(ligne.quantite))"
+apres = ".wrapping_mul(u64::from(ligne.quantite))\n        .checked_add(0)"
+
+[[bug]]
+ticket = 2
+nom = "refuse la valeur maximale exacte"
+avant = ".ok_or(ErreurLigne::Depassement)"
+apres = ".filter(|total| *total < u64::MAX)\n        .ok_or(ErreurLigne::Depassement)"
+
+[[bug]]
+ticket = 2
+nom = "limite placée à u32"
+avant = ".ok_or(ErreurLigne::Depassement)"
+apres = ".filter(|total| *total <= u64::from(u32::MAX) || *total == u64::MAX)\n        .ok_or(ErreurLigne::Depassement)"
+
+[[bug]]
+ticket = 3
+nom = "arrondit le résultat au lieu de la remise"
+avant = "Ok(montant - remise)"
+apres = "let _ = remise;\n    let reste = 100 - p;\n    Ok(montant / 100 * reste + (montant % 100 * reste + 50) / 100)"
+
+[[bug]]
+ticket = 3
+nom = "remise arrondie vers le bas"
+avant = "* p + 50) / 100"
+apres = "* p) / 100"
+
+[[bug]]
+ticket = 3
+nom = "remise arrondie vers le haut"
+avant = "* p + 50) / 100"
+apres = "* p + 99) / 100"
+
+[[bug]]
+ticket = 3
+nom = "demi-centime arrondi vers le bas"
+avant = "* p + 50) / 100"
+apres = "* p + 49) / 100"
+
+[[bug]]
+ticket = 3
+nom = "100 % refusé"
+avant = "pourcentage > 100"
+apres = "pourcentage >= 100"
+
+[[bug]]
+ticket = 3
+nom = "plus de 100 % ramené à 100 %"
+avant = "if pourcentage > 100 {\n        return Err(ErreurRemise::PourcentageInvalide);\n    }"
+apres = "let pourcentage = pourcentage.min(100);"
+
+[[bug]]
+ticket = 3
+nom = "calcul qui déborde sur un grand montant"
+avant = "montant / 100 * p + (montant % 100 * p + 50) / 100"
+apres = "(montant * p + 50) / 100"
+
+[[bug]]
+ticket = 3
+nom = "calcul en virgule flottante"
+avant = "montant / 100 * p + (montant % 100 * p + 50) / 100"
+apres = "(montant as f64 * p as f64 / 100.0).round() as u64"
+
+[[bug]]
+ticket = 4
+nom = "remise appliquée article par article"
+avant = "somme = somme.checked_add(total).ok_or(ErreurPanier::Depassement)?;\n    }\n    appliquer_remise(somme, remise).map_err(ErreurPanier::Remise)"
+apres = "let total = appliquer_remise(total, remise).map_err(ErreurPanier::Remise)?;\n        somme = somme.checked_add(total).ok_or(ErreurPanier::Depassement)?;\n    }\n    appliquer_remise(0, remise).map_err(ErreurPanier::Remise)?;\n    Ok(somme)"
+
+[[bug]]
+ticket = 4
+nom = "positions comptées à partir de 1"
+avant = "articles.iter().enumerate()"
+apres = "(1..).zip(articles.iter())"
+
+[[bug]]
+ticket = 4
+nom = "signale la dernière erreur"
+avant = "for (article, saisi) in articles.iter().enumerate() {"
+apres = "for (article, saisi) in articles.iter().enumerate().rev() {"
+
+[[bug]]
+ticket = 4
+nom = "pourcentage vérifié en premier"
+avant = "let mut somme: u64 = 0;"
+apres = "appliquer_remise(0, remise).map_err(ErreurPanier::Remise)?;\n    let mut somme: u64 = 0;"
+
+[[bug]]
+ticket = 4
+nom = "pourcentage non vérifié pour un panier vide"
+avant = "let mut somme: u64 = 0;"
+apres = "if articles.is_empty() {\n        return Ok(0);\n    }\n    let mut somme: u64 = 0;"
+
+[[bug]]
+ticket = 4
+nom = "somme trop grande ramenée au maximum"
+avant = "somme.checked_add(total).ok_or(ErreurPanier::Depassement)?"
+apres = "somme.saturating_add(total)"
+
+[[bug]]
+ticket = 4
+nom = "quantité vérifiée avant le prix"
+avant = "let prix_unitaire =\n"
+apres = "if saisi.quantite == 0 {\n            return Err(ErreurPanier::Ligne { article, erreur: ErreurLigne::QuantiteNulle });\n        }\n        let prix_unitaire =\n"
+
+[[bug]]
+ticket = 4
+nom = "dépassement d'une ligne signalé comme celui du panier"
+avant = "total_ligne(&ligne).map_err(|erreur| ErreurPanier::Ligne { article, erreur })?;"
+apres = "total_ligne(&ligne).map_err(|erreur| match erreur {\n                ErreurLigne::Depassement => ErreurPanier::Depassement,\n                ErreurLigne::QuantiteNulle => ErreurPanier::Ligne { article, erreur },\n            })?;"
+
+[[bug]]
+ticket = 5
+nom = "seuil non compris"
+avant = "total_avant_remise >= SEUIL_OFFERT"
+apres = "total_avant_remise > SEUIL_OFFERT"
+
+[[bug]]
+ticket = 5
+nom = "livraison jamais offerte"
+avant = "if total_avant_remise >= SEUIL_OFFERT {"
+apres = "if total_avant_remise == u64::MAX {"
+
+[[bug]]
+ticket = 5
+nom = "renvoie le total avant remise"
+avant = "        total_apres_remise\n"
+apres = "        total_avant_remise\n"
