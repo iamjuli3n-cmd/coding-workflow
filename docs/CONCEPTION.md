@@ -153,6 +153,11 @@ Agent et modèles sont remplaçables par configuration. Un verrou évite de lanc
 
 Les **tentatives par ticket**, avec la cause de chaque échec. Repère de départ : au plus 1 ticket sur 10 bloqué, à ajuster après l'essai réel.
 
+Pendant l'essai réel (§ 14, étape 3), noter aussi pour chaque ticket :
+
+- le **temps** passé à choisir un outil, à écrire du code et à attendre les outils ;
+- les **appels d'outils ratés**, avec leur cause.
+
 ## 13. Première version
 
 **Inclus** : lecture des issues, dépendances, choix du lot, pause et reprise, interface, faux agent, OpenCode, Docker, règles Rust.
@@ -208,3 +213,40 @@ Non repris : les sessions cloud et le mode auto, propres à Claude Code.
 - [Test de modèles sur une carte de 16 Go](https://techfuelhq.com/articles/best-local-llm-coding-2026/) : mesuré par l'auteur, mais huit tâches courtes et sans Qwen4
 - [Modèles pour 16 Go de VRAM et 32 Go de RAM](https://www.betterclaw.io/blog/best-local-llm-16gb-vram-32gb-ram) : chiffres cités, non mesurés par l'auteur
 - [Qwen4 avec OpenCode et llama.cpp](https://medium.com/lets-code-future/qwen4-35b-a3b-as-a-local-coding-agent-on-a-16-gb-cpu-opencode-and-llama-cpp-vs-gemini-flash-3fc5eff2f14b) : un seul témoignage, lu en extrait
+
+## 19. Idées à évaluer
+
+Rien ici n'est décidé ni prévu dans la première version.
+
+### Modèle de décision
+
+**Idée** : un petit modèle répond aux choix courants de l'agent (« quel outil ensuite ? ») à la place de Qwen4, qui ne décide que si le petit modèle n'est pas assez sûr.
+
+**Avis au 2026-12-26 : pas maintenant.** L'ordre des étapes est déjà décidé par du code, le petit modèle prendrait de la mémoire à Qwen4 sur la carte de 16 Go, et écrire le code restera à la charge de Qwen4.
+
+**Comparaison prévue**, une fois l'essai réel de Qwen4 réussi, sur le mini-repo :
+
+1. Qwen4 seul, qui prend toutes les décisions. C'est la référence.
+2. Qwen4 avec AgentDecision-0.8B, tous deux chargés en même temps sur la carte graphique.
+
+On compare le temps par ticket et le nombre de tickets réussis, sur plusieurs passages. Le petit modèle se place entre l'agent et `llama-server`, sans changer l'orchestrateur. En RAM, il ne prendrait rien à la carte, mais la lecture du contexte par le processeur risque d'annuler le gain.
+
+**Candidats à poids ouverts**, tous sous licence non commerciale (CC BY-NC 4.0) :
+
+| Modèle | Choix d'outil isolé | Tâches complètes réussies |
+|---|---|---|
+| StartLux-Decision-4B | 91,3 % | 49 % |
+| AgentDecision-4B | 89,3 % | 91,5 % |
+| AgentDecision-0.8B | 87,1 % | 82 % |
+| _Jev 1.13, commercial, pour comparaison_ | 89,9 % | 82 % |
+
+Mesures des auteurs d'AgentDecision, dans un service client simulé et non sur du code. Le LLM seul y réussit 100 % des tâches. Un bon score au QCM ne garantit donc pas un bon agent.
+
+**Plus tard : un modèle de décision maison**, si la comparaison est favorable. Deux chantiers distincts :
+
+- **L'entraîner** sur les décisions de nos propres agents. Les auteurs d'AgentDecision publient leur méthode et leurs données. Leur essai à partir de Qwen3.5-0.8B atteint 80 % des tâches, presque autant que leur 0.8B ; vérifier la licence de cette base, car celle d'AgentDecision-0.8B interdit l'usage commercial.
+- **Accélérer son exécution**, dans l'esprit de `a3b-engine`.
+
+**À préparer dès l'essai réel** : enregistrer chaque décision de Qwen4 (situation, outils possibles, choix, résultat). Ce seront les données d'entraînement, et elles ne se reconstituent pas après coup.
+
+Sources : [JevAgentHarness](https://jevagentharness.github.io/), [StartLux-Decision](https://github.com/StartLuxLabs/StartLux-Decision)
