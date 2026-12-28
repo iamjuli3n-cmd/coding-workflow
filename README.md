@@ -1,22 +1,24 @@
-# Orchestrateur (nom provisoire)
+# coding-workflow
 
-Exécute des tickets dans l'ordre de leurs dépendances. Pour l'instant avec un **faux agent**, qui rejoue un scénario. Conception : `docs/CONCEPTION.md`.
+Exécute des tickets dans l'ordre de leurs dépendances. Pour l'instant avec un **faux agent**, qui rejoue un scénario. Conception : `docs/CONCEPTION.md`. Raisons de chaque choix : [`docs/decisions/`](docs/decisions/README.md).
 
-## Où on en est (2026-12-26)
+## Où on en est (2026-12-28)
 
-- **Fait** : l'orchestrateur et son interface avec un faux agent (étape 2 du § 14), et le mini-repo d'essai (`mini-repo/`, expliqué dans `mini-repo/ATTENDU.md`).
-- **Prochaine étape** : l'essai réel de Qwen4 sur la tour (étape 3), dès qu'elle est accessible.
-- **Faisable sans la tour** :
-  1. écrire `rust.md`, les règles de code données au codeur et au relecteur (§ 7) ;
-  2. écrire la procédure d'essai : installer `llama-server`, OpenCode et Qwen4, lancer les 5 tickets, noter les mesures du § 12 et enregistrer les décisions (§ 19).
-- **À décider** : où placer dans le § 14 l'écriture des tests par le modèle testeur (§ 5.2), et quand mettre ce repo sur GitHub en privé, utile pour le récupérer sur la tour.
+- **Fait** : l'orchestrateur et son interface avec un faux agent (étape 2 du § 14), le mini-repo d'essai en Rust (`mini-repo/`, expliqué dans `mini-repo/ATTENDU.md`), le repo GitHub et les fiches de décision.
+- **Prochaine session** : discuter de toutes les possibilités d'architecture, au-delà de ce qui est prévu et sans rien coder. Questions de départ : [`docs/QUESTIONS.md`](docs/QUESTIONS.md).
+- **Ensuite, faisable sans la tour** :
+  1. créer la version Python du mini-repo ;
+  2. écrire `python.md`, puis `rust.md`, les règles de code (§ 7) ;
+  3. adapter le code aux nouvelles décisions : signalement au lieu du blocage immédiat (fiche 10, et ticket 5 du mini-repo), seconde méthode de correction (09), tickets « à relire » (12) ;
+  4. écrire la procédure d'essai : moteur, OpenCode, Qwen4, mesures (14).
+- **Avec la tour** : installer Ubuntu en dual-boot (fiche 04, avant de fixer la taille de la partition), puis l'essai réel de Qwen4 (étape 3).
 
 ## Essayer l'interface
 
 Dans PowerShell, depuis le dossier du projet :
 
 ```powershell
-cd C:\Users\j_blo\Desktop\LABO\coding_workflow
+cd ~\Desktop\LABO\coding_workflow
 uv run --system-certs orchestrateur interface --tickets demo/tickets --scenario demo/echecs.toml
 ```
 
