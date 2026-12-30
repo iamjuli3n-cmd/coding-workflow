@@ -10,6 +10,7 @@ import signal
 import sys
 import threading
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import NoReturn
 
@@ -21,6 +22,7 @@ from orchestrateur.faux import FauxAgent, FauxControles, lire_scenario
 from orchestrateur.github import Miroir
 from orchestrateur.lecture import lire_dossier
 from orchestrateur.lot import Choix
+from orchestrateur.mesure import lire_mesure, mesurer, relever, tableau
 from orchestrateur.modele import Agent, Controles, Refus, Statut
 from orchestrateur.opencode import AgentOpenCode
 from orchestrateur.projet import lire_projet
@@ -34,6 +36,8 @@ def main(arguments: Sequence[str] | None = None) -> int:
     try:
         if options.commande == "interface":
             return _ouvrir_interface(options)
+        if options.commande == "mesurer":
+            return _mesurer(options)
         return _lancer(options)
     except (Refus, EtatIllisible) as erreur:
         print(erreur, file=sys.stderr)
@@ -61,6 +65,10 @@ def _analyseur() -> argparse.ArgumentParser:
             help="dossier de l'état et des logs",
         )
         commande.add_argument("--github", metavar="NOM/REPO", help="copier le suivi en issues")
+    mesure = commandes.add_parser("mesurer", help="comparer des configurations sur un examen")
+    mesure.add_argument("fichier", type=Path, help="la mesure à faire (mesure.toml)")
+    mesure.add_argument("--passages", type=int, help="remplace le nombre écrit dans le fichier")
+    mesure.add_argument("--etat", type=Path, required=True, help="dossier des résultats")
     return analyseur
 
 
@@ -118,6 +126,18 @@ def _lancer(options: argparse.Namespace) -> int:
         print("En pause : relancer la même commande pour reprendre")
         return 130
     return 1 if bloques else 0
+
+
+def _mesurer(options: argparse.Namespace) -> int:
+    mesure = lire_mesure(options.fichier)
+    if options.passages is not None:
+        if options.passages < 1:
+            raise Refus("Il faut au moins un passage")
+        mesure = replace(mesure, passages=options.passages)
+    complete = mesurer(mesure, options.etat, lambda x: print(f"\n{x}", file=sys.stderr, flush=True))
+    tickets = lire_dossier(mesure.tickets)
+    print(f"\n{tableau(tickets, relever(mesure, tickets, options.etat))}")
+    return 0 if complete else 130
 
 
 def _ouvrir_interface(options: argparse.Namespace) -> int:

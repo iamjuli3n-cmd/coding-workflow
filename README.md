@@ -8,7 +8,7 @@ Exécute des tickets dans l'ordre de leurs dépendances. Avec un vrai agent, Ope
 - **Second examen**, plus difficile (`mini-repo/difficile/`) : prêt, pas encore passé.
 - **Schéma** : [`docs/architecture.html`](docs/architecture.html), à ouvrir dans un navigateur.
 - **Codé, sans essai avec un vrai modèle** : la note à chaque boucle et l'essai de zéro (09), le relecteur qui prouve par un test et l'arbitre (08), le bilan et la copie sur GitHub (06, 20), les règles de code (19), le bouton Claude (18).
-- **À faire** : passer les deux examens Python avec un vrai modèle, avec l'ancienne version (commit `3a03594`) puis la nouvelle, et ne garder que ce qui aide. Relire `regles/python.md`.
+- **À faire** : passer les deux examens Python avec un vrai modèle (`orchestrateur mesurer`, ancienne et nouvelle version) et ne garder que ce qui aide. Relire `regles/python.md`.
 - **Avec la tour**, à partir du 3 ou 4 janvier 2027 : Ubuntu en dual-boot (04), Qwen4 à la place de DeepSeek (étape 3 de la conception), Docker (05).
 
 ## Essayer l'interface
@@ -47,6 +47,14 @@ uv run --system-certs orchestrateur lancer --tickets demo/tickets --scenario dem
 - **Ctrl+C** met en pause à la fin de l'étape. Relancer la même commande pour reprendre.
 - L'état, les logs et `bilan.md` sont dans `.orchestrateur/` : supprimer ce dossier remet la démo à zéro.
 
+## Comparer deux versions
+
+```powershell
+uv run --system-certs orchestrateur mesurer mini-repo/difficile/mesure.toml --etat .essais/mesure-difficile
+```
+
+Passe l'examen cinq fois avec l'ancienne version et cinq fois avec la nouvelle, puis affiche un tableau. `--passages 1` pour un essai rapide. Après un arrêt, relancer la même commande ([fiche 14](docs/decisions/14-mesures.md)).
+
 ## Code
 
 | Fichier | Rôle |
@@ -60,6 +68,7 @@ uv run --system-certs orchestrateur lancer --tickets demo/tickets --scenario dem
 | `deblocage.py` | Actions sur un ticket bloqué |
 | `bilan.py` | Le bilan de fin de lot |
 | `github.py` | Copie du suivi en issues |
+| `mesure.py` | Compare des configurations sur un examen |
 | `claude.py` | Ouvre Claude Code sur un ticket bloqué |
 | `faux.py` | Faux agent et faux contrôles |
 | `projet.py` | Lit `projet.toml` |

@@ -1,0 +1,11 @@
+# Compare le workflow avant et après les évolutions du 30 décembre 2026.
+# Une autre comparaison (modèle, règles…) : ajouter une configuration avec son projet.toml.
+tickets = "tickets"
+passages = 5
+
+[configuration.avant]
+projet = "projet-avant.toml"
+version = "3a03594"
+
+[configuration.apres]
+projet = "projet.toml"

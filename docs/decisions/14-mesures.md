@@ -38,3 +38,12 @@ Avec 25 tickets, un écart de 15 à 20 réussites est encourageant, un écart de
 DeepSeek a réussi les 5 exercices du premier coup. Avec une note déjà maximale, aucune amélioration ne se verrait. Le second examen (`mini-repo/difficile/`) part d'un petit projet existant : un bug à trouver, une modification sur plusieurs fichiers, un traitement lent, du code à réutiliser et un ticket dont deux autres dépendent.
 
 Le premier examen reste une vérification rapide. On repasse le second après chaque évolution du workflow, et on ne garde que ce qui aide.
+
+## Codé le 2026-12-30
+
+`orchestrateur mesurer mini-repo/difficile/mesure.toml --etat .essais/mesure-difficile` passe l'examen avec chaque configuration et écrit un tableau dans `resultats.md`.
+
+- **Une configuration** : un `projet.toml` (modèle, règles, contrôles) et une version du workflow, prise dans Git. La mesure livrée compare « avant » (`3a03594`) et « apres ». Elle change plusieurs choses à la fois : elle dit si l'ensemble aide, pas quelle nouveauté aide.
+- **Les configurations alternent**, pour qu'un ralentissement passager gêne tout le monde.
+- **Une mesure interrompue reprend** où elle en était. Une panne ou la limite gratuite ne compte pas comme un échec.
+- **Le hasard est calculé** : le tableau prévient quand l'écart est trop petit pour conclure (test de Fisher). C'est une aide, pas une preuve : les cinq passages d'un même ticket se ressemblent.
