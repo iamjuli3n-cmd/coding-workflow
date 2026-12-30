@@ -35,4 +35,4 @@ Option `--github nom/repo`. Sans elle, rien n'est envoyé.
 - Une issue de ticket se ferme quand il est validé. Le bilan a sa propre issue.
 - Dans la liste des dépendances, « #2 » devient le numéro de l'issue du ticket 2. C'est la seule différence avec le fichier.
 - Les dossiers et le nom de session Windows sont retirés des commentaires et du bilan.
-- **Testé avec une imitation de GitHub**, pas encore sur le vrai repo.
+- Essayé sur le vrai repo avec un ticket d'essai (issues 1 et 2, fermées) : création, étiquettes, commentaire et fermeture fonctionnent.

@@ -7,7 +7,7 @@ Exécute des tickets dans l'ordre de leurs dépendances. Avec un vrai agent, Ope
 - **Fait** : l'orchestrateur, son interface, le mini-repo d'essai en Rust et en Python, et le branchement d'OpenCode. DeepSeek gratuit réussit les 5 tickets de l'examen Rust ([résultats](essais/RESULTATS.md)).
 - **Second examen**, plus difficile (`mini-repo/difficile/`) : prêt, pas encore passé.
 - **Schéma** : [`docs/architecture.html`](docs/architecture.html), à ouvrir dans un navigateur.
-- **Codé, testé seulement avec un faux agent** : la note à chaque boucle et l'essai de zéro (09), le relecteur qui prouve par un test et l'arbitre (08), le bilan et la copie sur GitHub (06, 20), les règles de code (19), le bouton Claude (18).
+- **Codé, sans essai avec un vrai modèle** : la note à chaque boucle et l'essai de zéro (09), le relecteur qui prouve par un test et l'arbitre (08), le bilan et la copie sur GitHub (06, 20), les règles de code (19), le bouton Claude (18).
 - **À faire** : passer les deux examens Python avec un vrai modèle, avec l'ancienne version (commit `3a03594`) puis la nouvelle, et ne garder que ce qui aide. Relire `regles/python.md`.
 - **Avec la tour**, à partir du 3 ou 4 janvier 2027 : Ubuntu en dual-boot (04), Qwen4 à la place de DeepSeek (étape 3 de la conception), Docker (05).
 
