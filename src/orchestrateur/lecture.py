@@ -55,6 +55,13 @@ def analyser_ticket(texte: str, source: str) -> Ticket:
     return Ticket(numero, titre[2].strip(), feature, dependances, rubriques)
 
 
+def ecrire_ticket(ticket: Ticket) -> str:
+    """Le texte du ticket, tel que l'agent le lit."""
+    rubriques = (f"## {nom}\n\n{contenu}\n" for nom, contenu in ticket.rubriques.items())
+    entete = f"# {ticket.numero} : {ticket.titre}\n\nFeature : {ticket.feature}\n"
+    return "\n".join([entete, *rubriques])
+
+
 def lire_dossier(dossier: Path) -> list[Ticket]:
     """Lit tous les fichiers .md du dossier, triés par numéro de ticket."""
     return [ticket for ticket, _ in lire_fichiers(dossier)]

@@ -51,8 +51,8 @@ def test_ticket_incomplet(dossier: Path) -> None:
 
 
 def test_feature_avec_un_ticket_bloque(dossier: Path) -> None:
-    ambigu = '[ticket-2.tentative-0]\ncodage = "ambigu : flou"'
-    fini = lancer(dossier, ambigu, "--feature", "demo")
+    rate = "\n".join(f'[ticket-2.tentative-{n}]\ncontroles = "echec : flou"' for n in range(4))
+    fini = lancer(dossier, rate, "--feature", "demo")
     assert fini.returncode == 1
     assert fini.stdout.splitlines()[:4] == [
         "Ticket 1 : validé",
@@ -60,7 +60,7 @@ def test_feature_avec_un_ticket_bloque(dossier: Path) -> None:
         "Ticket 3 : validé",
         "Ticket 4 : à faire",
     ]
-    assert "Tentative 0, codage : flou" in fini.stdout
+    assert "Tentative 0, contrôles : flou" in fini.stdout
 
 
 def test_programme_tue_puis_relance(dossier: Path) -> None:

@@ -26,5 +26,6 @@ La ligne **Origine** dit qui a choisi :
 | [14](14-mesures.md) | Cinq passages, un seul changement à la fois | Recommandation acceptée |
 | [15](15-projets-avec-api.md) | Coder avec des réponses d'API enregistrées | Recommandation acceptée |
 | [16](16-interface-textual.md) | Une interface dans le terminal, avec Textual | Recommandation acceptée |
+| [17](17-brancher-opencode.md) | Une commande OpenCode par étape, un dossier Git par ticket | À valider |
 
 Une décision qui change n'est pas effacée : on ajoute la date, le nouveau choix et la raison.

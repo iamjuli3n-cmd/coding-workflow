@@ -5,7 +5,7 @@ from orchestrateur.lot import Choix, verifier_dependances
 from orchestrateur.modele import Refus, Statut
 
 QUATRE = [ticket(1), ticket(2, 1), ticket(3, 1), ticket(4, 2)]
-DEUX_BLOQUE = '[ticket-2.tentative-0]\ncodage = "ambigu : flou"'
+DEUX_BLOQUE = "\n".join(f'[ticket-2.tentative-{n}]\ncontroles = "echec : flou"' for n in range(4))
 
 
 def statuts(banc: Banc) -> list[str]:

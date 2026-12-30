@@ -1,0 +1,236 @@
+# Bugs introduits exprès dans la solution de référence : de bons tests les attrapent tous.
+# Chaque entrée remplace `avant` par `apres` dans un module.
+
+[[bug]]
+ticket = 1
+nom = "accepte le point comme séparateur"
+avant = '(?:,('
+apres = '(?:[,.]('
+
+[[bug]]
+ticket = 1
+nom = "12,5 lu comme 12,05"
+avant = 'ljust(2, "0")'
+apres = 'rjust(2, "0")'
+
+[[bug]]
+ticket = 1
+nom = "refuse un seul chiffre après la virgule"
+avant = '{1,2}'
+apres = '{2}'
+
+[[bug]]
+ticket = 1
+nom = "accepte une virgule sans chiffre après"
+avant = '{1,2}'
+apres = '{0,2}'
+
+[[bug]]
+ticket = 1
+nom = "accepte ,50"
+avant = '([0-9]+)'
+apres = '([0-9]*)'
+
+[[bug]]
+ticket = 1
+nom = "accepte les chiffres d'un autre alphabet"
+avant = '([0-9]+)(?:,([0-9]{1,2}))?'
+apres = '(\d+)(?:,(\d{1,2}))?'
+
+[[bug]]
+ticket = 1
+nom = "ignore ce qui suit un prix correct"
+avant = '_PRIX.fullmatch'
+apres = '_PRIX.match'
+
+[[bug]]
+ticket = 1
+nom = "n'enlève pas les blancs"
+avant = 'texte = texte.strip()'
+apres = ''
+
+[[bug]]
+ticket = 1
+nom = "enlève les blancs partout"
+avant = 'texte.strip()'
+apres = '"".join(texte.split())'
+
+[[bug]]
+ticket = 1
+nom = "texte vide signalé comme mal formé"
+avant = 'raise PrixVide'
+apres = 'raise PrixMalForme'
+
+[[bug]]
+ticket = 1
+nom = "plante sur un texte très long"
+avant = 'if len(euros) > len(str(MONTANT_MAX)):'
+apres = 'if False:'
+
+[[bug]]
+ticket = 1
+nom = "refuse les longues suites de zéros en tête"
+avant = 'lu[1].lstrip("0") or "0"'
+apres = 'lu[1]'
+
+[[bug]]
+ticket = 1
+nom = "limite non comprise"
+avant = 'total > MONTANT_MAX'
+apres = 'total >= MONTANT_MAX'
+
+[[bug]]
+ticket = 1
+nom = "prix trop grand ramené au maximum"
+avant = "    if total > MONTANT_MAX:\n        raise PrixTropGrand\n"
+apres = "    total = min(total, MONTANT_MAX)\n"
+
+[[bug]]
+ticket = 2
+nom = "quantité nulle acceptée"
+avant = 'quantite < 1'
+apres = 'quantite < 0'
+
+[[bug]]
+ticket = 2
+nom = "quantité négative acceptée"
+avant = 'quantite < 1'
+apres = 'quantite == 0'
+
+[[bug]]
+ticket = 2
+nom = "prix nul refusé"
+avant = 'if ligne.quantite < 1:'
+apres = 'if ligne.quantite < 1 or ligne.prix_unitaire == 0:'
+
+[[bug]]
+ticket = 2
+nom = "limite non comprise"
+avant = 'total > MONTANT_MAX'
+apres = 'total >= MONTANT_MAX'
+
+[[bug]]
+ticket = 2
+nom = "total trop grand ramené au maximum"
+avant = 'raise LigneTropGrande'
+apres = 'return MONTANT_MAX'
+
+[[bug]]
+ticket = 3
+nom = "arrondit le résultat au lieu de la remise"
+avant = 'return montant - remise'
+apres = 'return remise * 0 + (montant * (100 - pourcentage) + 50) // 100'
+
+[[bug]]
+ticket = 3
+nom = "remise arrondie vers le bas"
+avant = '+ 50)'
+apres = '+ 0)'
+
+[[bug]]
+ticket = 3
+nom = "remise arrondie vers le haut"
+avant = '+ 50)'
+apres = '+ 99)'
+
+[[bug]]
+ticket = 3
+nom = "demi-centime arrondi vers le bas"
+avant = '+ 50)'
+apres = '+ 49)'
+
+[[bug]]
+ticket = 3
+nom = "arrondi de Python, au chiffre pair"
+avant = '(montant * pourcentage + 50) // 100'
+apres = 'round(montant * pourcentage / 100)'
+
+[[bug]]
+ticket = 3
+nom = "calcul en virgule flottante"
+avant = '(montant * pourcentage + 50) // 100'
+apres = 'int(montant * pourcentage / 100 + 0.5)'
+
+[[bug]]
+ticket = 3
+nom = "100 % refusé"
+avant = '<= 100'
+apres = '< 100'
+
+[[bug]]
+ticket = 3
+nom = "pourcentage négatif accepté"
+avant = '0 <= pourcentage <= 100'
+apres = 'pourcentage <= 100'
+
+[[bug]]
+ticket = 3
+nom = "plus de 100 % ramené à 100 %"
+avant = 'raise PourcentageInvalide'
+apres = 'pourcentage = max(0, min(pourcentage, 100))'
+
+[[bug]]
+ticket = 4
+nom = "remise appliquée article par article"
+avant = "    return appliquer_remise(somme, remise)"
+apres = "    appliquer_remise(0, remise)\n    return sum(appliquer_remise(lire_prix(a.prix) * a.quantite, remise) for a in articles)"
+
+[[bug]]
+ticket = 4
+nom = "positions comptées à partir de 1"
+avant = 'enumerate(articles)'
+apres = 'enumerate(articles, 1)'
+
+[[bug]]
+ticket = 4
+nom = "signale la dernière erreur"
+avant = 'in enumerate(articles):'
+apres = 'in reversed(list(enumerate(articles))):'
+
+[[bug]]
+ticket = 4
+nom = "pourcentage vérifié en premier"
+avant = '    somme = 0'
+apres = "    appliquer_remise(0, remise)\n    somme = 0"
+
+[[bug]]
+ticket = 4
+nom = "pourcentage non vérifié pour un panier vide"
+avant = '    somme = 0'
+apres = "    if not articles:\n        return 0\n    somme = 0"
+
+[[bug]]
+ticket = 4
+nom = "panier trop grand vérifié après tous les articles"
+avant = "        if somme > MONTANT_MAX:\n            raise PanierTropGrand\n"
+apres = "    if somme > MONTANT_MAX:\n        raise PanierTropGrand\n"
+
+[[bug]]
+ticket = 4
+nom = "panier trop grand accepté"
+avant = 'if somme > MONTANT_MAX:'
+apres = 'if False:'
+
+[[bug]]
+ticket = 4
+nom = "quantité vérifiée avant le prix"
+avant = '            prix = lire_prix(article.prix)'
+apres = "            total_ligne(Ligne(0, article.quantite))\n            prix = lire_prix(article.prix)"
+
+[[bug]]
+ticket = 5
+nom = "seuil non compris"
+avant = '>= SEUIL_OFFERT'
+apres = '> SEUIL_OFFERT'
+
+[[bug]]
+ticket = 5
+nom = "livraison jamais offerte"
+avant = 'if total_avant_remise >= SEUIL_OFFERT:'
+apres = 'if False:'
+
+[[bug]]
+ticket = 5
+nom = "renvoie le total avant remise"
+avant = "        return total_apres_remise\n"
+apres = "        return total_avant_remise\n"

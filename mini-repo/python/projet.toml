@@ -1,0 +1,26 @@
+# L'examen, version Python. Les chemins partent de ce fichier.
+depot = "squelette"
+tests = "acceptation/test_ticket_{numero}.py"
+destination_tests = "tests"
+# Outre la configuration : des fichiers qui changeraient le résultat des contrôles.
+proteges = [
+    "pyproject.toml",
+    ".gitignore",
+    "conftest.py",
+    "pytest.ini",
+    "mypy.ini",
+    "ruff.toml",
+    ".ruff.toml",
+]
+
+# Commandes exactes : l'agent n'a droit à aucune autre. {python} : celui de l'orchestrateur.
+controles = [
+    "{python} -m ruff format --check .",
+    "{python} -m ruff check .",
+    "{python} -m mypy",
+    "{python} -m pytest",
+]
+commandes_agent = ["{python} -m ruff format ."]
+
+modele = "opencode/deepseek-v4.1-flash-free"
+minutes = 30

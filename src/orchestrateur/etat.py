@@ -33,6 +33,7 @@ class Suivi:
     remarques: tuple[str, ...] = ()
     echecs: list[Echec] = field(default_factory=list)
     motif_blocage: str = ""
+    signalements: tuple[str, ...] = ()
 
 
 class Etat:
@@ -71,6 +72,7 @@ class Etat:
         """Ajoute une ligne au log du ticket et prévient l'écouteur."""
         chemin = self.chemin_log(numero)
         chemin.parent.mkdir(parents=True, exist_ok=True)
+        message = message.replace("\n", "\n" + " " * len("AAAA-MM-JJ HH:MM:SS "))
         with chemin.open("a", encoding="utf-8") as fichier:
             fichier.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} {message}\n")
         if self.ecouteur is not None:
@@ -108,6 +110,7 @@ def _lire_suivi(brut: dict[str, Any]) -> Suivi:
             "statut": Statut(brut["statut"]),
             "etape": Etape(brut["etape"]),
             "remarques": tuple(brut["remarques"]),
+            "signalements": tuple(brut.get("signalements", ())),
             "echecs": echecs,
         }
     )

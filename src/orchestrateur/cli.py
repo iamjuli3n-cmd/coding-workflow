@@ -9,16 +9,19 @@ import os
 import signal
 import sys
 import threading
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import NoReturn
 
+from orchestrateur.atelier import Atelier
 from orchestrateur.boucle import executer_lot, rapport_blocage
 from orchestrateur.etat import Etat, EtatIllisible
 from orchestrateur.faux import FauxAgent, FauxControles, lire_scenario
 from orchestrateur.lecture import lire_dossier
 from orchestrateur.lot import Choix
-from orchestrateur.modele import Refus, Statut
+from orchestrateur.modele import Agent, Controles, Refus, Statut
+from orchestrateur.opencode import AgentOpenCode
+from orchestrateur.projet import lire_projet
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
@@ -46,7 +49,9 @@ def _analyseur() -> argparse.ArgumentParser:
     interface = commandes.add_parser("interface", help="ouvrir l'interface")
     for commande in (lancer, interface):
         commande.add_argument("--tickets", type=Path, required=True, help="dossier des tickets")
-        commande.add_argument("--scenario", type=Path, required=True, help="scénario du faux agent")
+        agent = commande.add_mutually_exclusive_group(required=True)
+        agent.add_argument("--scenario", type=Path, help="scénario du faux agent")
+        agent.add_argument("--projet", type=Path, help="projet à coder par un vrai agent")
         commande.add_argument(
             "--etat",
             type=Path,
@@ -56,10 +61,21 @@ def _analyseur() -> argparse.ArgumentParser:
     return analyseur
 
 
+def _choisir_agent(
+    options: argparse.Namespace, couper: Callable[[], NoReturn]
+) -> tuple[Agent, Controles]:
+    if options.projet is None:
+        scenario = lire_scenario(options.scenario, couper)
+        return FauxAgent(scenario), FauxControles(scenario)
+    projet = lire_projet(options.projet)
+    atelier = Atelier(options.etat / "atelier", projet)
+    return AgentOpenCode(atelier, projet, options.etat / "agent"), atelier
+
+
 def _lancer(options: argparse.Namespace) -> int:
     choix = Choix(options.ticket, options.nombre, options.feature)
     tickets = lire_dossier(options.tickets)
-    scenario = lire_scenario(options.scenario, couper=_tuer_le_programme)
+    agent, controles = _choisir_agent(options, _tuer_le_programme)
 
     lances: set[int] = set()
 
@@ -76,7 +92,7 @@ def _lancer(options: argparse.Namespace) -> int:
 
     ancien = signal.signal(signal.SIGINT, demander_pause)
     try:
-        executer_lot(tickets, choix, FauxAgent(scenario), FauxControles(scenario), etat, pause)
+        executer_lot(tickets, choix, agent, controles, etat, pause)
     finally:
         signal.signal(signal.SIGINT, ancien)
 
@@ -85,6 +101,8 @@ def _lancer(options: argparse.Namespace) -> int:
     ]
     for ticket in concernes:
         print(f"Ticket {ticket.numero} : {etat.statut(ticket.numero)}")
+        for signalement in etat.suivi(ticket.numero).signalements:
+            print(f"  Signalé par l'agent : {signalement}")
     bloques = [t for t in concernes if etat.statut(t.numero) is Statut.BLOQUE]
     for ticket in bloques:
         print(f"\n{rapport_blocage(ticket, etat)}")
@@ -97,8 +115,7 @@ def _lancer(options: argparse.Namespace) -> int:
 def _ouvrir_interface(options: argparse.Namespace) -> int:
     from orchestrateur.interface import Interface  # Textual est inutile pour `lancer`
 
-    scenario = lire_scenario(options.scenario, couper=_tuer_l_interface)
-    agent, controles = FauxAgent(scenario), FauxControles(scenario)
+    agent, controles = _choisir_agent(options, _tuer_l_interface)
     Interface(options.tickets, agent, controles, Etat(options.etat)).run()
     return 0
 

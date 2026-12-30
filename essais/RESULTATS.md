@@ -23,6 +23,22 @@ Aucun appel d'outil raté. Corrections et relecture n'ont pas été testées, pu
 - **Antivirus** : Norton signe les connexions avec son certificat, que le conteneur doit connaître (`.essais/certificat.pem`, hors du repo).
 - **Mémoire** : Docker Desktop garde plusieurs gigaoctets sous Windows. Plafond à 3 Go dans `.wslconfig`.
 
+## 2026-12-30 : les 5 tickets par l'orchestrateur, relecture comprise
+
+Même modèle, sans conteneur ([fiche 17](../docs/decisions/17-brancher-opencode.md)). Un seul passage par version.
+
+| Essai | Résultat |
+|---|---|
+| Premier | Interrompu au ticket 3 : ticket 1 validé après 3 corrections, ticket 2 **bloqué à tort** |
+| Après correction | **5 sur 5 validés**, sans correction, en 4 min 33. Contrôles relancés séparément : réussis |
+
+### Ce qu'on a appris
+
+- **Le premier échec venait de l'orchestrateur.** Le relecteur voyait les tests ajoutés par l'orchestrateur et accusait l'agent. Ils ne font plus partie des changements à relire.
+- **Un agent peut contourner ses droits.** Pour supprimer ces tests, il a écrit du code Rust que `cargo test` exécutait. La comparaison des fichiers protégés l'a détecté à chaque fois.
+- **Signalements** : l'ambiguïté du ticket 5 est bien signalée. Au ticket 2, un signalement était faux : une commande refusée, et l'agent a cru qu'elles l'étaient toutes. Consigne précisée depuis.
+- **Pas encore prouvé** : que le relecteur trouve de vraies erreurs. Il n'a eu que du code correct à relire.
+
 ## Refaire un essai en conteneur
 
 ```powershell

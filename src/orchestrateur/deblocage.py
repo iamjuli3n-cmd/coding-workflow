@@ -48,6 +48,9 @@ def resume_pour_opus(ticket: Ticket, etat: Etat) -> str:
     for echec in suivi.echecs[-_ECHECS_MAX:]:
         cause = " ; ".join(echec.messages) or "sans détail"
         lignes.append(_court(f"- Tentative {echec.tentative}, {echec.etape} : {cause}"))
+    if suivi.signalements:
+        lignes += ["", "## Signalé par l'agent", ""]
+        lignes += [_court(f"- {x}") for x in suivi.signalements[-5:]]
     lignes += ["", "## Dernières remarques transmises au codeur", ""]
     lignes += [_court(f"- {x}") for x in suivi.remarques[-15:]] or ["Aucune"]
     return "\n".join(lignes[:LIGNES_MAX]) + "\n"

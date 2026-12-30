@@ -9,7 +9,7 @@ from orchestrateur.boucle import executer_ticket
 from orchestrateur.etat import Etat
 from orchestrateur.faux import CoupureSimulee, FauxAgent, FauxControles, Scenario, analyser_scenario
 from orchestrateur.lecture import lire_dossier
-from orchestrateur.modele import Demande, Refus, Resultat, Statut
+from orchestrateur.modele import Demande, Refus, Resultat, Statut, Verdict
 
 TAILLE = (110, 28)
 
@@ -58,6 +58,20 @@ async def test_les_quatre_lancements(
         await pilote.press(*touches)
         await attendre(pilote, lambda: statuts(dossier) == attendus and not app._en_marche)
         assert ["✔" in s for s in colonne(app, "Statut")] == [a == "validé" for a in attendus]
+
+
+class AgentQuiDoute:
+    def executer(self, demande: Demande) -> Resultat:
+        return Resultat(Verdict.OK, signalements=("seuil [flou]",))
+
+
+async def test_signalement_affiche_sur_un_ticket_valide(dossier: Path) -> None:
+    app = ouvrir(dossier, agent=AgentQuiDoute())
+    async with app.run_test(size=TAILLE) as pilote:
+        await pilote.press("l")
+        await attendre(pilote, lambda: statuts(dossier)[0] == "validé" and not app._en_marche)
+        assert "signalé" in colonne(app, "Statut")[0]
+        assert "seuil [flou]" in texte(app, "#texte-infos")
 
 
 async def test_pause_second_lancement_et_navigation(dossier: Path) -> None:
@@ -145,6 +159,13 @@ async def test_ticket_modifie_ailleurs_est_relu(dossier: Path) -> None:
         await pilote.pause()
         assert "1.md refusé" in messages(app)
         assert statuts(dossier) == ["à faire"] * 3
+
+
+async def test_rafraichissement_pendant_la_fermeture(dossier: Path) -> None:
+    app = ouvrir(dossier)
+    async with app.run_test(size=TAILLE) as pilote:
+        await pilote.pause()
+    app._rafraichir()  # le minuteur peut encore passer une fois, sans écran
 
 
 def test_dossier_invalide_refuse_au_demarrage(dossier: Path) -> None:

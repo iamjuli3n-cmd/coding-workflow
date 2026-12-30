@@ -11,6 +11,7 @@ from orchestrateur.modele import (
     Demande,
     Echec,
     Etape,
+    Refus,
     Resultat,
     Statut,
     Ticket,
@@ -60,16 +61,22 @@ def executer_ticket(
         etat.enregistrer()
         etat.noter(ticket.numero, f"{etape} (tentative {suivi.tentative})")
 
-        if etape is Etape.CONTROLES:
-            resultat = controles.verifier(ticket, suivi.tentative)
-        else:
-            resultat = agent.executer(demande)
+        try:
+            if etape is Etape.CONTROLES:
+                resultat = controles.verifier(ticket, suivi.tentative)
+            else:
+                resultat = agent.executer(demande)
+        except Refus as refus:
+            etat.noter(ticket.numero, f"{etape} interrompu : {refus}")
+            raise
 
         _appliquer(resultat, suivi)
         suivi.etape_commencee = False
         etat.enregistrer()
         detail = f" : {' ; '.join(resultat.messages)}" if resultat.messages else ""
         etat.noter(ticket.numero, f"{etape} → {resultat.verdict}{detail}")
+        for signalement in resultat.signalements:
+            etat.noter(ticket.numero, f"SIGNALEMENT : {signalement}")
         if suivi.statut is not Statut.EN_COURS:
             etat.noter(ticket.numero, str(suivi.statut))
     return suivi.statut
@@ -82,7 +89,8 @@ def rapport_blocage(ticket: Ticket, etat: Etat) -> str:
         for e in suivi.echecs
     ]
     entete = f"Ticket {ticket.numero} bloqué ({ticket.titre}) : {suivi.motif_blocage}"
-    return "\n".join([entete, *causes])
+    signalements = [f"- Signalé par l'agent : {x}" for x in suivi.signalements]
+    return "\n".join([entete, *causes, *signalements])
 
 
 def _preparer(ticket: Ticket, suivi: Suivi) -> Demande:
@@ -104,15 +112,13 @@ def _nouvelle_session(ticket: Ticket, suivi: Suivi, role: str) -> str:
 
 
 def _appliquer(resultat: Resultat, suivi: Suivi) -> None:
+    suivi.signalements += resultat.signalements
     if resultat.verdict is Verdict.OK:
         _avancer(suivi)
         return
 
     suivi.echecs.append(Echec(suivi.tentative, suivi.etape, resultat.messages))
-    if resultat.verdict is Verdict.AMBIGU:
-        suivi.statut = Statut.BLOQUE
-        suivi.motif_blocage = "ambiguïté dans le ticket"
-    elif suivi.corrections >= CORRECTIONS_MAX:
+    if suivi.corrections >= CORRECTIONS_MAX:
         suivi.statut = Statut.BLOQUE
         suivi.motif_blocage = f"{CORRECTIONS_MAX} corrections ratées"
     else:

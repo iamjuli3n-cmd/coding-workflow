@@ -1,0 +1,17 @@
+# L'examen, version Rust. Les chemins partent de ce fichier.
+depot = "squelette"
+tests = "acceptation/ticket_{numero}.rs"
+destination_tests = "tests"
+# build.rs : du code lancé par cargo, qui permettrait de contourner les droits.
+proteges = ["Cargo.toml", "build.rs", "clippy.toml", ".gitignore"]
+
+# Commandes exactes : l'agent n'a droit à aucune autre.
+controles = [
+    "cargo fmt --check",
+    "cargo clippy --all-targets --offline -- -D warnings",
+    "cargo test --offline",
+]
+commandes_agent = ["cargo fmt"]
+
+modele = "opencode/deepseek-v4.1-flash-free"
+minutes = 30

@@ -190,6 +190,8 @@ class Interface(App[None]):
         manquantes = dependances_manquantes(ticket, self._etat)
         if suivi.statut is Statut.VALIDE:
             statut = Text("✔ validé", "green")
+            if suivi.signalements:
+                statut.append(" ! signalé", "yellow")
         elif suivi.statut is Statut.BLOQUE:
             statut = Text("✖ bloqué", "red")
         elif suivi.statut is Statut.EN_COURS:
@@ -213,6 +215,8 @@ class Interface(App[None]):
         if self._quitter_ensuite and not self._en_marche:
             self.exit()
             return
+        if not self.screen_stack:
+            return  # fermeture en cours : plus d'écran
         # À la fermeture, un dernier passage peut arriver après la disparition des éléments.
         with suppress(NoMatches):
             self._afficher()
@@ -269,6 +273,13 @@ class Interface(App[None]):
             texte.append(rapport_blocage(ticket, self._etat) + "\n", "red")
             return texte.append(_ACTIONS_BLOQUE)
         texte = Text()
+        if ticket == self._interrompu() and not self._en_marche:
+            texte.append(
+                "Interrompu : la raison est dans le log. Touche r pour reprendre.\n\n", "yellow"
+            )
+        for signalement in self._etat.suivi(ticket.numero).signalements:
+            texte.append("Signalé par l'agent\n", "bold yellow")
+            texte.append(f"{signalement}\n\n")
         texte.append("Objectif\n", "bold")
         return texte.append(ticket.rubriques["Objectif"])
 

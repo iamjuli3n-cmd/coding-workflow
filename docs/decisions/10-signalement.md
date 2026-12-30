@@ -10,7 +10,7 @@ Qwen4 peut trouver le ticket ambigu, ou croire qu'un test est faux. Sans moyen d
 
 | Option | Pour | Contre |
 |---|---|---|
-| Bloquer tout de suite (codé aujourd'hui) | Aucun code fondé sur une supposition. | Arrête le travail, même pour une fausse alerte. |
+| Bloquer tout de suite | Aucun code fondé sur une supposition. | Arrête le travail, même pour une fausse alerte. |
 | **Signaler et continuer** | Le travail avance, et tu gardes la trace. | Le code peut reposer sur une supposition. |
 | Ne rien prévoir | Rien à écrire. | Tu ne sais jamais pourquoi il a échoué. |
 
@@ -25,7 +25,7 @@ L'agent reçoit un outil « signaler un problème », avec deux motifs : ticket 
 
 Dans les deux cas, un résumé est prêt à donner à Opus. On compte aussi les signalements injustifiés.
 
-**À changer dans le code** : une ambiguïté bloque encore le ticket immédiatement. Le ticket 5 du mini-repo attend aussi ce blocage, il attendra un signalement.
+**Codé le 2026-12-30** : l'agent écrit son doute dans `SIGNALEMENT.md`, que l'orchestrateur relève après chaque codage. Restent à faire : les deux motifs séparés, la PR et le résumé pour Opus quand le ticket réussit.
 
 ## Mini-cours
 

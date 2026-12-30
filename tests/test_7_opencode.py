@@ -1,0 +1,245 @@
+"""La vraie boucle, un vrai dépôt Git et de vrais contrôles. Seul OpenCode est remplacé."""
+
+import json
+import subprocess
+import sys
+import threading
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+import pytest
+from conftest import ticket
+
+from orchestrateur.atelier import Atelier
+from orchestrateur.boucle import executer_ticket
+from orchestrateur.deblocage import reprendre_aux_controles
+from orchestrateur.etat import Etat
+from orchestrateur.modele import Etape, Panne, Refus, Statut
+from orchestrateur.opencode import AgentOpenCode
+from orchestrateur.projet import Projet, lire_projet
+
+PYTHON = Path(sys.executable).as_posix()
+CONFORME = "dire('Rien à redire.\\nVERDICT : CONFORME')"
+
+
+def ecrire(chemin: str, contenu: str) -> str:
+    return f"Path({chemin!r}).write_text({contenu!r}, encoding='utf-8')"
+
+
+@dataclass
+class Chantier:
+    racine: Path
+    projet: Projet
+
+    def lancer(self, numero: int, *actions: str) -> Statut:
+        """Une action par appel attendu à OpenCode."""
+        (self.racine / "appels.jsonl").unlink(missing_ok=True)
+        (self.racine / "actions.json").write_text(json.dumps(actions), encoding="utf-8")
+        atelier = Atelier(self.racine / "atelier", self.projet)
+        agent = AgentOpenCode(atelier, self.projet, self.racine / "agent")
+        statut = executer_ticket(ticket(numero), agent, atelier, self.etat(), threading.Event())
+        assert len(self.appels()) == len(actions)
+        return statut
+
+    def etat(self) -> Etat:
+        return Etat(self.racine / "etat")
+
+    def appels(self) -> list[list[str]]:
+        lignes = (self.racine / "appels.jsonl").read_text(encoding="utf-8").splitlines()
+        return [json.loads(x) for x in lignes]
+
+    def dossier(self, numero: int) -> Path:
+        return self.racine / "atelier" / f"ticket-{numero}"
+
+    def valide(self, chemin: str) -> str:
+        return (self.racine / "atelier" / "valide" / chemin).read_text(encoding="utf-8")
+
+    def commits(self) -> list[str]:
+        return subprocess.run(
+            ["git", "log", "--format=%s", "valide"],
+            cwd=self.racine / "atelier" / "valide",
+            capture_output=True,
+            encoding="utf-8",
+        ).stdout.splitlines()
+
+
+@pytest.fixture
+def chantier(tmp_path: Path) -> Chantier:
+    depot = tmp_path / "depot"
+    depot.mkdir()
+    (depot / "commun.py").write_text("debut = 0\n", encoding="utf-8")
+    (depot / "reglages.txt").write_text("strict\n", encoding="utf-8")
+    acceptation = tmp_path / "acceptation"
+    acceptation.mkdir()
+    for n in (1, 2):
+        texte = f"import commun\nassert commun.valeur_{n} == {n}, 'valeur fausse'\n"
+        (acceptation / f"ticket_{n}.py").write_text(texte, encoding="utf-8")
+    verifier = tmp_path / "verifier.py"
+    verifier.write_text(
+        "import runpy, sys\nfrom pathlib import Path\n"
+        "sys.dont_write_bytecode = True\nsys.path.insert(0, '.')\n"
+        "for t in sorted(Path('tests').glob('*.py')): runpy.run_path(str(t))\n",
+        encoding="utf-8",
+    )
+    projet = Projet(
+        depot=depot,
+        tests=str(acceptation / "ticket_{numero}.py"),
+        destination_tests="tests",
+        modele="essai/modele",
+        controles=(f'"{PYTHON}" "{verifier.as_posix()}"',),
+        proteges=("reglages.txt",),
+        opencode=(sys.executable, str(Path(__file__).parent / "faux_opencode.py"), str(tmp_path)),
+    )
+    return Chantier(tmp_path, projet)
+
+
+def test_deux_tickets_qui_s_enchainent(chantier: Chantier) -> None:
+    assert chantier.lancer(1, ecrire("commun.py", "valeur_1 = 1\n"), CONFORME) is Statut.VALIDE
+    suite = "p = Path('commun.py'); p.write_text(p.read_text() + 'valeur_2 = 2\\n')"
+    assert chantier.lancer(2, suite, CONFORME) is Statut.VALIDE
+    assert chantier.valide("commun.py") == "valeur_1 = 1\nvaleur_2 = 2\n"
+    assert chantier.commits() == ["Ticket 2 : Ticket 2", "Ticket 1 : Ticket 1", "Code de départ"]
+    assert (chantier.projet.depot / "commun.py").read_text(encoding="utf-8") == "debut = 0\n"
+    assert not (chantier.racine / "atelier" / "valide" / "TICKET.md").exists()
+
+
+def test_correction_dans_la_meme_session(chantier: Chantier) -> None:
+    faux, juste = ecrire("commun.py", "valeur_1 = 9\n"), ecrire("commun.py", "valeur_1 = 1\n")
+    assert chantier.lancer(1, faux, juste, CONFORME) is Statut.VALIDE
+    premier, correction, relecture = chantier.appels()
+    assert "--session" not in premier and "--session" not in relecture
+    assert correction[correction.index("--session") + 1] == "ses_0"
+    assert "valeur fausse" in correction[-1]
+    assert [a[a.index("--agent") + 1] for a in chantier.appels()] == [
+        "codeur",
+        "codeur",
+        "relecteur",
+    ]
+
+
+def test_relecture_bloquante_repart_dans_une_session_neuve(chantier: Chantier) -> None:
+    juste = ecrire("commun.py", "valeur_1 = 1\n")
+    bloquant = "dire('- le nom manque, commun.py\\n\\nVERDICT : BLOQUANT')"
+    assert chantier.lancer(1, juste, bloquant, "pass", CONFORME) is Statut.VALIDE
+    correction = chantier.appels()[2]
+    assert "--session" not in correction
+    assert "- le nom manque, commun.py" in correction[-1]
+
+
+def test_le_relecteur_voit_les_changements_et_le_ticket(chantier: Chantier) -> None:
+    lire = (
+        "diff = Path('CHANGEMENTS.diff').read_text(encoding='utf-8');"
+        "assert '+valeur_1 = 1' in diff and 'ticket_1.py' not in diff;"
+        "assert '# 1 : Ticket 1' in Path('TICKET.md').read_text(encoding='utf-8');" + CONFORME
+    )
+    assert chantier.lancer(1, ecrire("commun.py", "valeur_1 = 1\n"), lire) is Statut.VALIDE
+
+
+def test_tests_et_fichiers_proteges_retablis(chantier: Chantier) -> None:
+    triche = ";".join(
+        (ecrire("tests/ticket_1.py", ""), ecrire("tests/autre.py", ""), ecrire("reglages.txt", ""))
+    )
+    juste = ecrire("commun.py", "valeur_1 = 1\n")
+    assert chantier.lancer(1, triche, juste, CONFORME) is Statut.VALIDE
+    [echec] = chantier.etat().suivi(1).echecs
+    assert echec.etape is Etape.CONTROLES
+    for nom in ("tests/ticket_1.py", "tests/autre.py", "reglages.txt"):
+        assert nom in echec.messages[0]
+    assert chantier.valide("reglages.txt") == "strict\n"
+    assert "valeur fausse" in chantier.valide("tests/ticket_1.py")
+    assert not (chantier.racine / "atelier" / "valide" / "tests" / "autre.py").exists()
+
+
+def test_signalement_garde_et_absent_du_code(chantier: Chantier) -> None:
+    doute = ecrire("commun.py", "valeur_1 = 1\n") + ";" + ecrire("SIGNALEMENT.md", "Flou : seuil ?")
+    assert chantier.lancer(1, doute, CONFORME) is Statut.VALIDE
+    assert chantier.etat().suivi(1).signalements == ("Flou : seuil ?",)
+    assert not (chantier.racine / "atelier" / "valide" / "SIGNALEMENT.md").exists()
+
+
+@pytest.mark.parametrize("etape", [Etape.CODAGE, Etape.RELECTURE])
+def test_une_panne_ne_compte_pas_et_se_reprend(chantier: Chantier, etape: Etape) -> None:
+    juste, limite = ecrire("commun.py", "valeur_1 = 1\n"), "panne('Free usage limit reached')"
+    avant = (limite,) if etape is Etape.CODAGE else (juste, limite)
+    with pytest.raises(Panne, match="Free usage limit"):
+        chantier.lancer(1, *avant)
+    assert chantier.etat().suivi(1).corrections == 0
+    log = chantier.etat().chemin_log(1).read_text(encoding="utf-8")
+    assert f"{etape} interrompu" in log and "à nouveau possible vers" in log
+    apres = (juste, CONFORME) if etape is Etape.CODAGE else (CONFORME,)
+    assert chantier.lancer(1, *apres) is Statut.VALIDE
+
+
+def test_relecteur_sans_verdict_relance_une_fois(chantier: Chantier) -> None:
+    juste = ecrire("commun.py", "valeur_1 = 1\n")
+    assert chantier.lancer(1, juste, "dire('Joli code.')", CONFORME) is Statut.VALIDE
+    assert "--session" in chantier.appels()[2]
+
+
+def test_agent_trop_long_arrete(chantier: Chantier) -> None:
+    chantier.projet = replace(chantier.projet, minutes=2 / 60)
+    juste = ecrire("commun.py", "valeur_1 = 1\n")
+    # Le quatrième appel est la demande d'arrêt envoyée au service d'OpenCode.
+    (chantier.racine / "actions.json").write_text("[]", encoding="utf-8")
+    assert chantier.lancer(1, "time.sleep(30)", "", juste, CONFORME) is Statut.VALIDE
+    assert chantier.appels()[1] == ["api", "POST", "/api/session/ses_0/interrupt"]
+    # Le code inachevé est refusé sans passer par les contrôles.
+    assert "travail inachevé" in chantier.etat().suivi(1).echecs[0].messages[0]
+
+
+def test_conflit_rendu_a_l_agent(chantier: Chantier) -> None:
+    faux = ecrire("commun.py", "valeur_2 = 0\n")
+    assert chantier.lancer(2, *[faux] * 4) is Statut.BLOQUE
+    assert chantier.lancer(1, ecrire("commun.py", "valeur_1 = 1\n"), CONFORME) is Statut.VALIDE
+    reprendre_aux_controles(ticket(2), chantier.etat())
+    resolu = ecrire("commun.py", "valeur_1 = 1\nvaleur_2 = 2\n")
+    assert chantier.lancer(2, resolu, CONFORME) is Statut.VALIDE
+    assert "Conflit" in chantier.etat().suivi(2).echecs[-1].messages[0]
+    assert chantier.valide("commun.py") == "valeur_1 = 1\nvaleur_2 = 2\n"
+
+
+def test_correction_faite_par_l_utilisateur(chantier: Chantier) -> None:
+    assert chantier.lancer(1, *["pass"] * 4) is Statut.BLOQUE
+    (chantier.dossier(1) / "commun.py").write_text("valeur_1 = 1\n", encoding="utf-8")
+    reprendre_aux_controles(ticket(1), chantier.etat())
+    assert chantier.lancer(1, CONFORME) is Statut.VALIDE
+
+
+def test_droits_exacts(chantier: Chantier) -> None:
+    chantier.lancer(1, ecrire("commun.py", "valeur_1 = 1\n"), CONFORME)
+    reglages = json.loads((chantier.dossier(1) / "opencode.jsonc").read_text(encoding="utf-8"))
+    agents = {nom: a["permissions"] for nom, a in reglages["agents"].items()}
+    for regles in agents.values():
+        assert regles[0] == {"action": "*", "resource": "*", "effect": "deny"}
+    assert {r["action"] for r in agents["relecteur"][1:]} == {"read", "glob", "grep"}
+    permises = [r["resource"] for r in agents["codeur"] if r["action"] == "shell"]
+    assert permises == list(chantier.projet.controles)
+
+
+@pytest.mark.parametrize("dossier", ["mini-repo", "mini-repo/python"])
+def test_projet_de_l_examen_lisible(dossier: str) -> None:
+    projet = lire_projet(Path(__file__).parent.parent / dossier / "projet.toml")
+    assert not any("{" in x for x in (*projet.controles, *projet.commandes_agent))
+    assert all(projet.source_tests(n).exists() for n in range(1, 6))
+
+
+@pytest.mark.parametrize(
+    ("avant", "apres", "message"),
+    [
+        ('"verifier"', '"cargo test *"', "commandes exactes"),
+        ('modele = "m"', "", "« modele » manquant"),
+        ('modele = "m"', 'modele = "m"\ntypo = 1', "inconnu « typo »"),
+        ('depot = "."', 'depot = "absent"', "introuvable"),
+    ],
+)
+def test_projet_mal_ecrit_refuse(tmp_path: Path, avant: str, apres: str, message: str) -> None:
+    correct = (
+        'depot = "."\ntests = "t_{numero}.py"\ndestination_tests = "tests"\n'
+        'modele = "m"\ncontroles = ["verifier"]\n'
+    )
+    fichier = tmp_path / "projet.toml"
+    fichier.write_text(correct, encoding="utf-8")
+    lire_projet(fichier)
+    fichier.write_text(correct.replace(avant, apres), encoding="utf-8")
+    with pytest.raises(Refus, match=message):
+        lire_projet(fichier)

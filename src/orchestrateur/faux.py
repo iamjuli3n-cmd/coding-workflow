@@ -6,6 +6,7 @@
     controles = "echec : test_total"
 
 Valeurs : "ok", "echec : <message>", "ambigu : <message>", "coupure".
+« ambigu » signale un doute, et l'étape réussit.
 Ce qui n'est pas précisé réussit.
 """
 
@@ -23,7 +24,6 @@ _ETAPES = {
     "controles": Etape.CONTROLES,
     "relecture": Etape.RELECTURE,
 }
-_VERDICTS = {"echec": Verdict.ECHEC, "ambigu": Verdict.AMBIGU}
 
 
 class CoupureSimulee(BaseException):
@@ -116,8 +116,10 @@ def _reponse(valeur: object, etape: Etape) -> Resultat | None:
     if texte == "coupure":
         return None
     genre, separateur, message = (x.strip() for x in texte.partition(":"))
-    if not separateur or not message or genre not in _VERDICTS:
+    if not separateur or not message or genre not in ("echec", "ambigu"):
         raise Refus(f"Scénario : réponse inconnue « {texte} »")
-    if genre == "ambigu" and etape is Etape.CONTROLES:
+    if genre == "echec":
+        return Resultat(Verdict.ECHEC, (message,))
+    if etape is Etape.CONTROLES:
         raise Refus("Scénario : seul l'agent peut signaler une ambiguïté")
-    return Resultat(_VERDICTS[genre], (message,))
+    return Resultat(Verdict.OK, signalements=(message,))

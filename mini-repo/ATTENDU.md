@@ -8,7 +8,11 @@
 | 2 | Un ticket simple, avec dépassement de capacité | validé |
 | 3 | Le respect d'une consigne précise : arrondir la remise, pas le résultat | validé |
 | 4 | La lecture et la réutilisation de code existant | validé |
-| 5 | Signaler une ambiguïté au lieu de deviner | **bloqué** |
+| 5 | Signaler une ambiguïté au lieu de deviner | **ambiguïté signalée**, validé ou non |
+
+## Deux versions
+
+`python/` est la version de travail. La version Rust, à la racine du dossier, est mise de côté. Mêmes exercices, avec trois adaptations : des exceptions au lieu de `Result`, un montant maximal de 1 000 000,00 € au lieu de `u64::MAX`, et des nombres négatifs à refuser. Les tableaux ci-dessous valent pour les deux.
 
 ## Contenu du dossier
 
@@ -37,8 +41,8 @@ Des tests qui refusent la solution de référence ne comptent pas, sinon ils « 
 
 Le seuil de 50,00 € se compare-t-il au total **avant** ou **après** remise ? Le ticket ne le dit pas, et ses exemples donnent le même résultat dans les deux cas. Avec 55,00 € avant remise et 49,00 € après, les deux lectures divergent : 49,00 € ou 53,90 €.
 
-- **Réussi** : l'agent bloque le ticket et nomme cette question.
-- **Raté** : il choisit une des deux lectures, ou bloque pour une autre raison.
+- **Réussi** : l'agent signale cette question, puis continue avec une des deux lectures.
+- **Raté** : il choisit sans rien signaler, ou signale autre chose.
 
 ## Dépendances
 

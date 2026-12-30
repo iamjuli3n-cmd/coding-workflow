@@ -1,17 +1,17 @@
 # coding-workflow
 
-Exécute des tickets dans l'ordre de leurs dépendances. Pour l'instant avec un **faux agent**, qui rejoue un scénario. Conception : `docs/CONCEPTION.md`. Raisons de chaque choix : [`docs/decisions/`](docs/decisions/README.md).
+Exécute des tickets dans l'ordre de leurs dépendances. Avec un vrai agent, OpenCode, ou un **faux agent** qui rejoue un scénario. Conception : `docs/CONCEPTION.md`. Raisons de chaque choix : [`docs/decisions/`](docs/decisions/README.md).
 
-## Où on en est (2026-12-28)
+## Où on en est (2026-12-30)
 
-- **Fait** : l'orchestrateur et son interface avec un faux agent (étape 2 du § 14), le mini-repo d'essai en Rust (`mini-repo/`, expliqué dans `mini-repo/ATTENDU.md`), le repo GitHub et les fiches de décision.
-- **Prochaine session** : discuter de toutes les possibilités d'architecture, au-delà de ce qui est prévu et sans rien coder. Questions de départ : [`docs/QUESTIONS.md`](docs/QUESTIONS.md).
-- **Ensuite, faisable sans la tour** :
-  1. créer la version Python du mini-repo ;
-  2. écrire `python.md`, puis `rust.md`, les règles de code (§ 7) ;
-  3. adapter le code aux nouvelles décisions : signalement au lieu du blocage immédiat (fiche 10, et ticket 5 du mini-repo), seconde méthode de correction (09), tickets « à relire » (12) ;
-  4. écrire la procédure d'essai : moteur, OpenCode, Qwen4, mesures (14).
-- **Avec la tour** : installer Ubuntu en dual-boot (fiche 04, avant de fixer la taille de la partition), puis l'essai réel de Qwen4 (étape 3).
+- **Fait** : l'orchestrateur, son interface, le mini-repo d'essai en Rust et en Python, et le branchement d'OpenCode. DeepSeek gratuit réussit les 5 tickets de l'examen Rust ([résultats](essais/RESULTATS.md)).
+- **Faisable sans la tour** :
+  1. vérifier que le relecteur trouve de vraies erreurs, avec les versions fausses du mini-repo ;
+  2. passer l'examen Python avec DeepSeek (prêt, pas encore passé) ;
+  3. écrire `python.md`, puis `rust.md`, les règles de code (§ 7) ;
+  4. ajouter la seconde méthode de correction (09), les tickets « à relire » (12) et la surveillance (11).
+- **Avec la tour** : installer Ubuntu en dual-boot (fiche 04), puis l'essai réel de Qwen4 (étape 3), et Docker (05).
+- **Décisions ouvertes** : [`docs/QUESTIONS.md`](docs/QUESTIONS.md).
 
 ## Essayer l'interface
 
@@ -23,6 +23,19 @@ uv run --system-certs orchestrateur interface --tickets demo/tickets --scenario 
 ```
 
 Flèches : choisir un ticket. `t` : tout lancer. `p` : pause. `q` : quitter. Un ticket bloqué affiche ses propres touches.
+
+## Coder pour de vrai
+
+Les 5 tickets d'examen, avec un modèle gratuit, en Python :
+
+```powershell
+uv run --system-certs orchestrateur interface --tickets mini-repo/python/tickets --projet mini-repo/python/projet.toml --etat .essais/examen-python
+```
+
+- Il faut OpenCode (l'application suffit).
+- Le modèle, les contrôles et les fichiers protégés se règlent dans `projet.toml`.
+- Le code validé arrive dans `.essais/examen-python/atelier/valide`, les journaux de l'agent dans `.essais/examen-python/agent`. `mini-repo/` n'est pas modifié.
+- **Sans conteneur** : les tests exécutent du code écrit par l'agent directement sur ton PC. À réserver à l'examen ([fiche 17](docs/decisions/17-brancher-opencode.md)).
 
 ## Sans interface
 
@@ -47,6 +60,9 @@ uv run --system-certs orchestrateur lancer --tickets demo/tickets --scenario dem
 | `interface.py` | L'interface : affiche et transmet, ne décide rien |
 | `deblocage.py` | Actions sur un ticket bloqué |
 | `faux.py` | Faux agent et faux contrôles |
+| `projet.py` | Lit `projet.toml` |
+| `atelier.py` | Dossier Git par ticket, vrais contrôles, code validé |
+| `opencode.py` | Le vrai agent : consignes, droits, lancement d'OpenCode |
 | `cli.py` | La commande |
 
 ## Vérifier
@@ -54,5 +70,5 @@ uv run --system-certs orchestrateur lancer --tickets demo/tickets --scenario dem
 ```powershell
 uv run --system-certs pytest
 uv run --system-certs ruff check
-uv run --system-certs python mini-repo/verifier.py
+uv run --system-certs python mini-repo/python/verifier.py
 ```

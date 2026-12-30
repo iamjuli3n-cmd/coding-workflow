@@ -21,7 +21,6 @@ class Etape(StrEnum):
 class Verdict(StrEnum):
     OK = "ok"
     ECHEC = "échec"
-    AMBIGU = "ambigu"
 
 
 @dataclass(frozen=True)
@@ -46,6 +45,8 @@ class Demande:
 class Resultat:
     verdict: Verdict
     messages: tuple[str, ...] = ()
+    # Doutes de l'agent (ticket ambigu, test faux). Ils n'arrêtent pas le travail.
+    signalements: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -65,3 +66,7 @@ class Controles(Protocol):
 
 class Refus(Exception):
     """Demande impossible à satisfaire : rien n'a été lancé."""
+
+
+class Panne(Refus):
+    """L'agent n'a pas pu travailler (réseau, limite). L'étape sera reprise, sans correction."""
