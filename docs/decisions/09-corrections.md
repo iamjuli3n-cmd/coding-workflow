@@ -24,3 +24,13 @@ Des études montrent que chaque nouvelle correction rapporte moins que la préc�
 Cette étude porte sur de petites fonctions isolées et n'a pas testé Qwen4. C'est une raison de mesurer, pas de conclure.
 
 Sources : [Try Again, Don't Look Back](https://arxiv.org/abs/2607.26117), [Inducing Code Change in LLM Self-Debugging](https://www.mdpi.com/2673-2688/7/10/392)
+
+## 2026-12-30 : la méthode avec essai de zéro passe en premier
+
+**Origine** : ton choix.
+
+Un ticket a quatre chances : un essai, une correction, un essai de zéro, une correction. L'essai de zéro arrive plus tôt que dans la méthode B. On compare avec la méthode A sur l'examen difficile.
+
+**Une note à chaque boucle** : le test raté, le résultat attendu, le résultat obtenu. À l'essai de zéro, elle résume aussi les échecs précédents et la piste à éviter. L'agent doit la respecter, mais elle complète le ticket sans le remplacer : si elle contredit le ticket, le ticket gagne.
+
+Source, lue en résumé : [When Does Feedback Help?](https://arxiv.org/abs/2612.02313) À budget égal, plusieurs essais indépendants battent les corrections successives sur les problèmes difficiles.

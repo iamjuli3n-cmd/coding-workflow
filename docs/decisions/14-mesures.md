@@ -30,3 +30,11 @@ Cinq passages des cinq exercices par configuration, en ne changeant qu'une chose
 Si on change le moteur et le harness ensemble et que le résultat s'améliore, on ne sait pas lequel a aidé.
 
 Avec 25 tickets, un écart de 15 à 20 réussites est encourageant, un écart de 19 à 20 ne veut rien dire. Dans ce cas, on garde le plus simple ou le plus rapide.
+
+## 2026-12-30 : un second examen, plus difficile
+
+**Origine** : recommandation acceptée.
+
+DeepSeek a réussi les 5 exercices du premier coup. Avec une note déjà maximale, aucune amélioration ne se verrait. Le second examen (`mini-repo/difficile/`) part d'un petit projet existant : un bug à trouver, une modification sur plusieurs fichiers, un traitement lent, du code à réutiliser et un ticket dont deux autres dépendent.
+
+Le premier examen reste une vérification rapide. On repasse le second après chaque évolution du workflow, et on ne garde que ce qui aide.

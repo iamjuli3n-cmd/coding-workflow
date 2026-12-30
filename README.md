@@ -5,13 +5,16 @@ Exécute des tickets dans l'ordre de leurs dépendances. Avec un vrai agent, Ope
 ## Où on en est (2026-12-30)
 
 - **Fait** : l'orchestrateur, son interface, le mini-repo d'essai en Rust et en Python, et le branchement d'OpenCode. DeepSeek gratuit réussit les 5 tickets de l'examen Rust ([résultats](essais/RESULTATS.md)).
-- **Faisable sans la tour** :
-  1. vérifier que le relecteur trouve de vraies erreurs, avec les versions fausses du mini-repo ;
-  2. passer l'examen Python avec DeepSeek (prêt, pas encore passé) ;
-  3. écrire `python.md`, puis `rust.md`, les règles de code (§ 7) ;
-  4. ajouter la seconde méthode de correction (09), les tickets « à relire » (12) et la surveillance (11).
-- **Avec la tour** : installer Ubuntu en dual-boot (fiche 04), puis l'essai réel de Qwen4 (étape 3), et Docker (05).
-- **Décisions ouvertes** : [`docs/QUESTIONS.md`](docs/QUESTIONS.md).
+- **Second examen**, plus difficile (`mini-repo/difficile/`) : prêt, pas encore passé.
+- **Schéma** : [`docs/architecture.html`](docs/architecture.html), à ouvrir dans un navigateur.
+- **À coder, dans cet ordre** (raisons dans les [décisions](docs/decisions/README.md)) :
+  1. passer les deux examens Python avec DeepSeek, pour avoir un point de comparaison ;
+  2. le bilan de fin de lot et la copie du suivi sur GitHub (06, 20) ;
+  3. une note à chaque boucle et l'essai de zéro (09) ;
+  4. le relecteur qui prouve par un test, puis l'arbitre (08) ;
+  5. les deux fichiers de règles (19) et le bouton Opus (18).
+- **Règle** : on repasse le second examen après chaque étape et on ne garde que ce qui aide.
+- **Avec la tour**, à partir du 3 ou 4 janvier 2027 : Ubuntu en dual-boot (04), Qwen4 à la place de DeepSeek (étape 3 de la conception), Docker (05).
 
 ## Essayer l'interface
 
@@ -70,5 +73,5 @@ uv run --system-certs orchestrateur lancer --tickets demo/tickets --scenario dem
 ```powershell
 uv run --system-certs pytest
 uv run --system-certs ruff check
-uv run --system-certs python mini-repo/python/verifier.py
+uv run --system-certs python mini-repo/verifier_python.py python
 ```

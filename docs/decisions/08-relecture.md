@@ -27,3 +27,24 @@ Pour chaque remarque, on note si elle était justifiée. Si la relecture ne trou
 Anthropic conseille de retirer les éléments d'un workflow un par un, pour garder ceux qui servent vraiment. La relecture est la première que l'on testera ainsi.
 
 Source : [Harness design for long-running apps](https://www.anthropic.com/engineering/harness-design-long-running-apps)
+
+## 2026-12-30 : un test, sinon le relecteur ne bloque pas
+
+**Origine** : recommandation acceptée. L'arbitre est ton idée.
+
+| Option | Pour | Contre |
+|---|---|---|
+| Son avis suffit (codé aujourd'hui) | Simple. | Une fausse alerte bloque du code correct. C'est arrivé dès le premier essai. |
+| **Il doit fournir un test qui échoue** | Un fait vérifiable, pas une opinion. | Ne couvre pas ce qui se teste mal, comme la clarté. |
+| Son avis n'est qu'indicatif | Ne bloque jamais. | De vraies erreurs passent. |
+
+**Choix** :
+
+1. Le relecteur cite la phrase du ticket et propose un test. L'orchestrateur le lance.
+2. S'il échoue, le codeur a une correction. Une remarque sans test va dans le bilan.
+3. Si seul ce test échoue encore, un **arbitre**, dans une session neuve, tranche. Il passe à la fin du lot, ou tout de suite si d'autres tickets attendent.
+4. Test faux : il est écarté et le ticket est validé. Code faux : le codeur a une dernière correction, avec l'explication de l'arbitre. Si elle échoue, le ticket est bloqué.
+
+L'arbitre ne touche jamais aux tests d'acceptation. Sa décision figure dans le bilan.
+
+Source, lue en résumé : [Are LLMs Reliable Code Reviewers?](https://arxiv.org/abs/2603.00539) Les modèles refusent souvent du code correct, et une consigne plus détaillée aggrave le problème.

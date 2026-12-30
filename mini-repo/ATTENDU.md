@@ -47,3 +47,21 @@ Le seuil de 50,00 € se compare-t-il au total **avant** ou **après** remise ? 
 ## Dépendances
 
 Seul le ticket 4 dépend des autres (1, 2 et 3). L'échec d'un ticket simple ne cache donc pas les résultats des autres.
+
+## Second examen : `difficile/`
+
+Un petit gestionnaire de dépenses déjà écrit, à modifier. Il sert à mesurer si une évolution du workflow améliore quelque chose.
+
+| Ticket | Ce qu'il teste | Piège |
+|---|---|---|
+| 1 | Trouver un bug à partir de son symptôme | La cause est dans `periode.py`, que le ticket ne nomme pas. Corriger seulement le mois laisse l'année fausse. |
+| 2 | Modifier plusieurs fichiers sans casser l'ancien format | Les tests existants doivent encore passer |
+| 3 | Accélérer sans changer le résultat | Regrouper par libellé ne suffit pas quand tout est identique |
+| 4 | Réutiliser du code | Recopier le calcul des totaux est refusé |
+| 5 | Un algorithme précis et rapide | Une entrée écartée pour un compte peut servir à un autre |
+
+Les tickets 4 et 5 dépendent du 2. S'il échoue, les deux sont retenus.
+
+```powershell
+uv run --system-certs python mini-repo/verifier_python.py difficile
+```

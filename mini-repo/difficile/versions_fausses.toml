@@ -1,0 +1,184 @@
+# Bugs introduits exprès dans la solution de référence : de bons tests les attrapent tous.
+# Chaque entrée remplace `avant` par `apres` dans un module.
+
+[[bug]]
+ticket = 1
+module = "periode"
+nom = "dernier jour oublié, comme au départ"
+avant = '<= fin'
+apres = '< fin'
+
+[[bug]]
+ticket = 1
+module = "periode"
+nom = "premier jour oublié"
+avant = 'debut <='
+apres = 'debut <'
+
+[[bug]]
+ticket = 1
+module = "periode"
+nom = "corrigé pour le mois seulement"
+avant = 'debut <= o.jour <= fin'
+apres = 'debut <= o.jour < fin or (o.jour == fin and debut.month == fin.month and debut < fin)'
+
+[[bug]]
+ticket = 2
+module = "fichier"
+nom = "ancien format refusé"
+avant = 'not in (ENTETE, ANCIEN_ENTETE)'
+apres = '!= ENTETE'
+
+[[bug]]
+ticket = 2
+module = "fichier"
+nom = "nombre de colonnes non comparé à l'entête"
+avant = 'len(champs) != colonnes'
+apres = 'len(champs) not in (4, 5)'
+
+[[bug]]
+ticket = 2
+module = "fichier"
+nom = "compte vide gardé vide"
+avant = ' or COMPTE_PRINCIPAL'
+apres = ''
+
+[[bug]]
+ticket = 2
+module = "fichier"
+nom = "blancs autour du compte gardés"
+avant = '"".join(champs[4:]).strip()'
+apres = '"".join(champs[4:])'
+
+[[bug]]
+ticket = 2
+module = "fichier"
+nom = "compte non écrit"
+avant = ', o.compte))'
+apres = ', COMPTE_PRINCIPAL))'
+
+[[bug]]
+ticket = 2
+module = "rapport"
+nom = "compte affiché mais non filtré"
+avant = 'if o.compte == compte'
+apres = 'if True'
+
+[[bug]]
+ticket = 2
+module = "rapport"
+nom = "titre inchangé"
+avant = 'f"{titre}, compte {compte}"'
+apres = 'titre'
+
+[[bug]]
+ticket = 3
+module = "doublons"
+nom = "écart de 3 jours refusé"
+avant = '> ECART_MAX'
+apres = '>= ECART_MAX'
+
+[[bug]]
+ticket = 3
+module = "doublons"
+nom = "paires non triées"
+avant = 'return sorted(paires)'
+apres = 'return paires'
+
+[[bug]]
+ticket = 3
+module = "doublons"
+nom = "positions dans l'ordre des dates"
+avant = '(min(i, j), max(i, j))'
+apres = '(i, j)'
+
+[[bug]]
+ticket = 3
+module = "doublons"
+nom = "majuscules prises en compte"
+avant = '.casefold()'
+apres = ''
+
+[[bug]]
+ticket = 3
+module = "doublons"
+nom = "lent quand tout se ressemble"
+avant = 'break'
+apres = 'continue'
+
+[[bug]]
+ticket = 3
+module = "doublons"
+nom = "compare seulement au suivant"
+avant = 'range(rang + 1, len(groupe))'
+apres = 'range(rang + 1, min(rang + 2, len(groupe)))'
+
+[[bug]]
+ticket = 4
+module = "budget"
+nom = "budget atteint compté comme dépassé"
+avant = '-total > budgets'
+apres = '-total >= budgets'
+
+[[bug]]
+ticket = 4
+module = "budget"
+nom = "compte ignoré"
+avant = 'compte is None or o.compte == compte'
+apres = 'True'
+
+[[bug]]
+ticket = 4
+module = "budget"
+nom = "tri par nom seulement"
+avant = '(d.budget - d.depense, d.categorie)'
+apres = 'd.categorie'
+
+[[bug]]
+ticket = 4
+module = "budget"
+nom = "remboursements ignorés"
+avant = '[o for o in operations if'
+apres = '[o for o in operations if o.montant < 0 and'
+
+[[bug]]
+ticket = 5
+module = "virements"
+nom = "même compte accepté"
+avant = 'compte == sortie.compte or not file'
+apres = 'not file'
+
+[[bug]]
+ticket = 5
+module = "virements"
+nom = "délai de 3 jours refusé"
+avant = '<= DELAI_MAX'
+apres = '< DELAI_MAX'
+
+[[bug]]
+ticket = 5
+module = "virements"
+nom = "entrée avant la sortie acceptée"
+avant = '.jour < sortie.jour'
+apres = '.jour.toordinal() < sortie.jour.toordinal() - 1'
+
+[[bug]]
+ticket = 5
+module = "virements"
+nom = "entrée utilisée plusieurs fois"
+avant = "            file.popleft()\n            virements"
+apres = "            virements"
+
+[[bug]]
+ticket = 5
+module = "virements"
+nom = "sorties prises dans l'ordre de la liste"
+avant = "    for i in ordre:\n        sortie"
+apres = "    for i in range(len(operations)):\n        sortie"
+
+[[bug]]
+ticket = 5
+module = "virements"
+nom = "paires dans l'ordre des dates"
+avant = 'return sorted(virements)'
+apres = 'return virements'

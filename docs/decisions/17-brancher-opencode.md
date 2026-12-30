@@ -1,6 +1,6 @@
 # 17. Brancher OpenCode sur l'orchestrateur
 
-**Origine** : le branchement est ton choix, le 2026-12-30. Les choix techniques ci-dessous sont **à valider**.
+**Origine** : le branchement est ton choix, le 2026-12-30. Les choix techniques ci-dessous sont des recommandations acceptées le même jour.
 
 ## Problème
 

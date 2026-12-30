@@ -216,7 +216,7 @@ def test_droits_exacts(chantier: Chantier) -> None:
     assert permises == list(chantier.projet.controles)
 
 
-@pytest.mark.parametrize("dossier", ["mini-repo", "mini-repo/python"])
+@pytest.mark.parametrize("dossier", ["mini-repo", "mini-repo/python", "mini-repo/difficile"])
 def test_projet_de_l_examen_lisible(dossier: str) -> None:
     projet = lire_projet(Path(__file__).parent.parent / dossier / "projet.toml")
     assert not any("{" in x for x in (*projet.controles, *projet.commandes_agent))
