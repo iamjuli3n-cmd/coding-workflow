@@ -6,11 +6,15 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from orchestrateur.etat import Etat
+from orchestrateur.livraison import Livraison, lire_livraisons
 from orchestrateur.lot import dependances_manquantes, tickets_en_attente
 from orchestrateur.modele import Etape, Statut, Ticket
+from orchestrateur.observation import observer_dossier
+from orchestrateur.relecture_tickets import questions_ouvertes
 
 NOM = "bilan.md"
 _LARGEUR_MAX = 200
+_QUESTION_MAX = 600
 # Codes de ruff et de mypy, et exceptions de pytest : « E501 », « [arg-type] », « KeyError ».
 _ERREUR = re.compile(r"^([A-Z]{1,4}\d{3,4})\b|(\[[a-z]+(?:-[a-z]+)+\])$|^E\s+(\w+Error)\b", re.M)
 
@@ -35,7 +39,14 @@ def bilan(tickets: Sequence[Ticket], etat: Etat) -> str:
         f"{len(valides)} validés sur {len(tickets)}, {len(bloques)} bloqués. "
         f"Temps de travail : {duree(secondes)}.",
     ]
-    lignes += _section("À décider", [_bloque(t, tickets, etat) for t in bloques])
+    questions = [
+        f"- **Ticket {t.numero}, pas encore codé** : {_court(x, _QUESTION_MAX)}"
+        for t in tickets
+        for x in questions_ouvertes(t, etat)
+    ]
+    a_livrer = [y for n, x in lire_livraisons(etat.dossier).items() if (y := _livraison(n, x))]
+    a_decider = [*(_bloque(t, tickets, etat) for t in bloques), *a_livrer, *questions]
+    lignes += _section("À décider", a_decider)
     doutes = [
         f"- **Ticket {t.numero}** : {_court(x)}"
         for t in tickets
@@ -51,7 +62,22 @@ def bilan(tickets: Sequence[Ticket], etat: Etat) -> str:
         for erreur, fois in erreurs_repetees(tickets, etat)
     ]
     lignes += _section("Erreurs revenues plusieurs fois", repetees)
+    tourne = [
+        f"- `{nom}` : {_court(x.boucle)}"
+        for nom, x in observer_dossier(etat.dossier / "agent").items()
+        if x.boucle
+    ]
+    lignes += _section("Agents qui ont tourné en rond (observation, rien n'a été coupé)", tourne)
     return "\n".join(lignes) + "\n"
+
+
+def _livraison(feature: str, livraison: Livraison) -> str:
+    if livraison.probleme:
+        return f"- **{feature}, pas livrée** : {livraison.probleme}"
+    if not livraison.pr or livraison.fusionnee:
+        return ""
+    suite = "à toi de l'accepter" if livraison.ci == "réussie" else "à regarder avant d'accepter"
+    return f"- **{feature}** : {livraison.pr}, CI {livraison.ci}, {suite}"
 
 
 def erreurs_repetees(tickets: Sequence[Ticket], etat: Etat) -> list[tuple[str, int]]:
@@ -85,6 +111,11 @@ def _bloque(ticket: Ticket, tickets: Sequence[Ticket], etat: Etat) -> str:
     return (
         f"- **Ticket {ticket.numero}, {ticket.titre}** : {suivi.motif_blocage}.{suite} "
         f"Dernière cause : {_court(cause)}"
+        + (
+            f"\n  - Diagnostic : {_court(suivi.diagnostic, _QUESTION_MAX)}"
+            if suivi.diagnostic
+            else ""
+        )
     )
 
 
@@ -100,6 +131,6 @@ def _restant(ticket: Ticket, etat: Etat) -> str:
     return f"- Ticket {ticket.numero}, {ticket.titre} : {etat.statut(ticket.numero)}{attente}"
 
 
-def _court(texte: str) -> str:
+def _court(texte: str, largeur: int = _LARGEUR_MAX) -> str:
     ligne = " ".join(texte.split())
-    return ligne if len(ligne) <= _LARGEUR_MAX else ligne[: _LARGEUR_MAX - 1] + "…"
+    return ligne if len(ligne) <= largeur else ligne[: largeur - 1] + "…"

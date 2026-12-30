@@ -35,3 +35,13 @@ Le modèle ne « travaille » pas en continu. Le harness l'appelle, il répond, 
 La question posée à part s'appuie sur une copie de la conversation. Sinon, elle resterait dans le contexte de l'agent et pourrait l'influencer.
 
 Source : [documentation des extensions d'OpenCode](https://opencode.ai/docs/build/plugins/server/)
+
+## 2026-12-30 : observation seule pour commencer
+
+**Origine** : ton choix. On regarde d'abord comment les modèles se comportent, et si c'est propre à un modèle ou à OpenCode.
+
+- Un script lit le journal de l'agent et repère : la même action avec le même résultat 4 fois, la même erreur 3 fois, deux actions en alternance 6 fois. Ce sont les [seuils d'OpenHands](https://docs.openhands.dev/sdk/guides/agent-stuck-detector).
+- **Rien n'est coupé**, sauf la limite de 30 minutes. Le bilan et le tableau de mesure montrent les répétitions et le plus long silence.
+- On ne demande plus à l'agent où il en est : un modèle bloqué ne s'en rend souvent pas compte.
+
+Sur les 39 journaux de nos essais avec DeepSeek : aucune répétition, et 30 secondes de silence au plus.

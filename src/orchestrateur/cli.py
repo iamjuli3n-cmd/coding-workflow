@@ -21,11 +21,13 @@ from orchestrateur.etat import Etat, EtatIllisible
 from orchestrateur.faux import FauxAgent, FauxControles, lire_scenario
 from orchestrateur.github import Miroir
 from orchestrateur.lecture import lire_dossier
+from orchestrateur.livraison import Livreur
 from orchestrateur.lot import Choix
 from orchestrateur.mesure import lire_mesure, mesurer, relever, tableau
 from orchestrateur.modele import Agent, Controles, Refus, Statut
 from orchestrateur.opencode import AgentOpenCode
 from orchestrateur.projet import lire_projet
+from orchestrateur.relecture_tickets import questions_ouvertes, relire_tickets
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
@@ -38,6 +40,8 @@ def main(arguments: Sequence[str] | None = None) -> int:
             return _ouvrir_interface(options)
         if options.commande == "mesurer":
             return _mesurer(options)
+        if options.commande == "verifier":
+            return _verifier_tickets(options)
         return _lancer(options)
     except (Refus, EtatIllisible) as erreur:
         print(erreur, file=sys.stderr)
@@ -53,7 +57,8 @@ def _analyseur() -> argparse.ArgumentParser:
     choix.add_argument("--nombre", type=int, help="au plus N tickets")
     choix.add_argument("--feature", help="tous les tickets d'une feature")
     interface = commandes.add_parser("interface", help="ouvrir l'interface")
-    for commande in (lancer, interface):
+    verifier = commandes.add_parser("verifier", help="chercher ce que les tickets oublient")
+    for commande in (lancer, interface, verifier):
         commande.add_argument("--tickets", type=Path, required=True, help="dossier des tickets")
         agent = commande.add_mutually_exclusive_group(required=True)
         agent.add_argument("--scenario", type=Path, help="scénario du faux agent")
@@ -64,6 +69,10 @@ def _analyseur() -> argparse.ArgumentParser:
             default=Path(".orchestrateur"),
             help="dossier de l'état et des logs",
         )
+        if commande is not verifier:
+            commande.add_argument(
+                "--livrer", metavar="NOM/REPO", help="ouvrir une PR par feature terminée"
+            )
         commande.add_argument("--github", metavar="NOM/REPO", help="copier le suivi en issues")
     mesure = commandes.add_parser("mesurer", help="comparer des configurations sur un examen")
     mesure.add_argument("fichier", type=Path, help="la mesure à faire (mesure.toml)")
@@ -95,6 +104,7 @@ def _lancer(options: argparse.Namespace) -> int:
         print(f"  [{numero}] {message}", file=sys.stderr, flush=True)
 
     etat = Etat(options.etat, afficher)
+    livreur = _creer_livreur(options, controles, lambda x: print(f"  {x}", file=sys.stderr))
     miroir = _ouvrir_miroir(options, etat, lambda x: print(f"  {x}", file=sys.stderr, flush=True))
     pause = threading.Event()
 
@@ -105,6 +115,8 @@ def _lancer(options: argparse.Namespace) -> int:
     ancien = signal.signal(signal.SIGINT, demander_pause)
     try:
         executer_lot(tickets, choix, agent, controles, etat, pause)
+        if livreur is not None and not pause.is_set():
+            livreur.livrer(tickets, etat, pause)
     finally:
         signal.signal(signal.SIGINT, ancien)
         chemin_bilan = ecrire_bilan(tickets, etat)
@@ -128,6 +140,25 @@ def _lancer(options: argparse.Namespace) -> int:
     return 1 if bloques else 0
 
 
+def _verifier_tickets(options: argparse.Namespace) -> int:
+    tickets = lire_dossier(options.tickets)
+    agent, _ = _choisir_agent(options, _tuer_le_programme)
+    etat = Etat(options.etat, lambda n, x: print(f"  [{n}] {x}", file=sys.stderr, flush=True))
+    miroir = _ouvrir_miroir(options, etat, lambda x: print(f"  {x}", file=sys.stderr, flush=True))
+    try:
+        relire_tickets(tickets, agent, etat, threading.Event())
+    finally:
+        if miroir is not None:
+            miroir.fermer()
+    questions = {t.numero: questions_ouvertes(t, etat) for t in tickets}
+    for numero, posees in questions.items():
+        for question in posees:
+            print(f"Ticket {numero}. {question}")
+    if not any(questions.values()):
+        print("Aucune question")
+    return 0
+
+
 def _mesurer(options: argparse.Namespace) -> int:
     mesure = lire_mesure(options.fichier)
     if options.passages is not None:
@@ -148,13 +179,24 @@ def _ouvrir_interface(options: argparse.Namespace) -> int:
     messages: list[str] = []
     miroir = _ouvrir_miroir(options, etat, messages.append)
     atelier = controles if isinstance(controles, Atelier) else None
-    Interface(options.tickets, agent, controles, etat, atelier, messages).run()
+    livreur = _creer_livreur(options, controles, messages.append)
+    Interface(options.tickets, agent, controles, etat, atelier, messages, livreur).run()
     if miroir is not None:
         print("Dernières mises à jour sur GitHub…")
         miroir.fermer()
     for message in messages:
         print(message, file=sys.stderr)
     return 0
+
+
+def _creer_livreur(
+    options: argparse.Namespace, controles: Controles, prevenir: Callable[[str], None]
+) -> Livreur | None:
+    if options.livrer is None:
+        return None
+    if not isinstance(controles, Atelier):
+        raise Refus("--livrer demande un vrai projet, pas un scénario")
+    return Livreur(options.livrer, controles, options.etat, prevenir)
 
 
 def _ouvrir_miroir(

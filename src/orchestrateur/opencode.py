@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from orchestrateur.atelier import DIFF, GROUPE_A_PART, REGLAGES, SIGNALEMENT, Atelier, arreter
-from orchestrateur.modele import Demande, Etape, Panne, Refus, Resultat, Verdict
+from orchestrateur.modele import Demande, Etape, Panne, Refus, Resultat, Ticket, Verdict
 from orchestrateur.projet import Projet
 
 CODER = f"""\
@@ -53,7 +53,8 @@ CRITÈRE : la phrase du ticket, recopiée
 PROBLÈME : ce que le code fait à la place, et dans quel fichier
 puis un seul bloc de code avec un fichier de test complet, imports compris, qui échoue avec ce
 code et réussirait avec un code conforme. L'orchestrateur le lancera. Sans test qui échoue, ta
-remarque ne bloque rien.
+remarque ne bloque rien. S'il révèle un vrai bug, il rejoindra les tests du projet : écris-le
+proprement, types compris.
 """
 
 ARBITRER = f"""\
@@ -77,6 +78,44 @@ lignes au plus et sans code, dis-lui quelle approche tu as suivie, pourquoi elle
 piste éviter.
 """
 
+VERIFIER_TICKET = """\
+Tu vérifies le ticket TICKET.md avant qu'un autre développeur le code. N'écris pas de code.
+
+Pour chaque règle du ticket, choisis un cas précis à la limite : la valeur exacte d'un seuil, une
+liste vide, deux règles qui s'appliquent en même temps. Cherche dans le ticket seul le résultat
+attendu. Pose une question seulement si le ticket permet deux résultats, ou aucun. Un ticket clair
+est le cas le plus fréquent : dans ce cas, ne pose aucune question.
+
+Regarde aussi si ce ticket a besoin de ce qu'un autre ticket ajoute ou corrige.
+
+Une ligne par point, trois questions au plus, les plus importantes :
+QUESTION : le cas précis, les deux résultats possibles, et la phrase du ticket en cause
+DÉPENDANCE : #numéro, ce qui manquerait sans lui
+
+Termine par une de ces deux lignes, seule :
+VERDICT : CLAIR
+VERDICT : À PRÉCISER
+
+Les autres tickets :
+"""
+
+DIAGNOSTIQUER = f"""\
+Un autre développeur n'a pas réussi le ticket TICKET.md. Son code est dans ce dossier, voir {DIFF}.
+Ne corrige rien : trouve la cause la plus probable, à partir des échecs et de ses dernières actions.
+
+Explique-la en cinq lignes au plus, en citant la phrase du ticket ou le fichier en cause. Termine
+par une de ces trois lignes, seule :
+VERDICT : TICKET      (le ticket est ambigu, faux ou incomplet, ou contredit un test)
+VERDICT : PROJET      (le code existant ou la structure du projet empêche d'y arriver)
+VERDICT : DÉVELOPPEUR (le ticket est faisable, c'est son travail qui est en cause)
+"""
+
+_CAUSES = {
+    "TICKET": "Le ticket semble mal posé.",
+    "PROJET": "Le problème semble venir du projet lui-même.",
+    "DÉVELOPPEUR": "Le ticket semble correct : à découper, ou à confier à un modèle plus fort.",
+}
+
 NOTE = """
 ## Note sur les essais précédents
 
@@ -87,8 +126,13 @@ contredit, c'est le ticket qui a raison.
 
 _CONSIGNE_MAX = 24_000
 _VERDICT = re.compile(
-    r"^[^\w\n]*VERDICT\s*:\s*(CONFORME|BLOQUANT|TEST FAUX|CODE FAUX)\b.*$", re.MULTILINE
+    r"^[^\w\n]*VERDICT\s*:\s*(CONFORME|BLOQUANT|TEST FAUX|CODE FAUX"
+    r"|CLAIR|À PRÉCISER|TICKET|PROJET|DÉVELOPPEUR)\b.*$",
+    re.MULTILINE,
 )
+_QUESTION = re.compile(r"^[^\w\n]*((?:QUESTION|DÉPENDANCE)\s*:\s*\S.*)$", re.MULTILINE)
+_QUESTIONS_MAX = 3
+_ACTIONS_MAX = 15
 _BLOC_DE_CODE = re.compile(r"^```\w*\n(.*?)^```", re.MULTILINE | re.DOTALL)
 
 
@@ -103,7 +147,9 @@ class AgentOpenCode:
         ticket = demande.ticket
         codage = demande.etape is Etape.CODAGE
         resume = self._resumer(demande) if codage and demande.de_zero else ""
-        de_zero = codage and (demande.tentative == 0 or demande.de_zero)
+        de_zero = demande.etape is Etape.TICKET or (
+            codage and (demande.tentative == 0 or demande.de_zero)
+        )
         dossier = self._atelier.preparer(ticket, de_zero)
         self._ecrire_reglages(dossier)
         self._atelier.ecrire_changements(ticket)
@@ -111,6 +157,10 @@ class AgentOpenCode:
             return self._relire(demande, dossier)
         if demande.etape is Etape.ARBITRAGE:
             return self._arbitrer(demande, dossier)
+        if demande.etape is Etape.TICKET:
+            return self._verifier_ticket(demande, dossier)
+        if demande.etape is Etape.DIAGNOSTIC:
+            return self._diagnostiquer(demande, dossier)
         return self._coder(demande, dossier, resume)
 
     def _resumer(self, demande: Demande) -> str:
@@ -164,6 +214,45 @@ class AgentOpenCode:
             doute = f"À vérifier toi-même, l'arbitre n'a pas tranché :\n{desaccord}"
             return Resultat(Verdict.OK, (), (doute,))
         return Resultat(Verdict.OK, (), (f"L'arbitre a écarté le test du relecteur :\n{avis}",))
+
+    def _verifier_ticket(self, demande: Demande, dossier: Path) -> Resultat:
+        autres = "\n".join(demande.remarques) or "Aucun"
+        verdict, avis = self._juger(demande, dossier, VERIFIER_TICKET + autres)
+        if verdict is None:
+            raise Panne(f"Ticket {demande.ticket.numero} : relecture du ticket sans verdict")
+        lignes = [x.strip() for x in _QUESTION.findall(avis)]
+        questions = [x for x in lignes if x.startswith("QUESTION")][:_QUESTIONS_MAX]
+        dependances = [x for x in lignes if not x.startswith("QUESTION")]
+        return Resultat(Verdict.OK, (), (*questions, *dependances))
+
+    def _diagnostiquer(self, demande: Demande, dossier: Path) -> Resultat:
+        echecs = "\n\n".join(demande.remarques)
+        consigne = (
+            f"{DIAGNOSTIQUER}\n## Échecs\n\n{echecs}\n\n"
+            f"## Ses dernières actions\n\n{self._dernieres_actions(demande.ticket)}\n"
+        )
+        verdict, avis = self._juger(demande, dossier, consigne)
+        cause = _CAUSES.get(verdict or "", "Diagnostic sans conclusion.")
+        return Resultat(Verdict.OK, (f"{cause}\n{avis}".strip(),))
+
+    def _dernieres_actions(self, ticket: Ticket) -> str:
+        """Lues dans le journal du codeur : il existe encore, même si l'agent a été coupé."""
+        journaux = self._journaux.glob(f"ticket-{ticket.numero}-*-codeur.jsonl")
+        dernier = max(journaux, key=lambda x: x.stat().st_mtime, default=None)
+        if dernier is None:
+            return "Aucune"
+        lignes = []
+        for ligne in dernier.read_text(encoding="utf-8", errors="replace").splitlines():
+            evenement = _lire(ligne)
+            partie = evenement.get("part", {})
+            if evenement.get("type") == "text":
+                lignes.append(f"- dit : {_couper(partie.get('text', ''))}")
+            elif evenement.get("type") == "tool_use":
+                etat = partie.get("state", {})
+                entree = json.dumps(etat.get("input", {}), ensure_ascii=False)
+                erreur = f" → erreur : {_couper(str(etat['error']))}" if etat.get("error") else ""
+                lignes.append(f"- {partie.get('tool')} {_couper(entree)}{erreur}")
+        return "\n".join(lignes[-_ACTIONS_MAX:]) or "Aucune"
 
     def _juger(self, demande: Demande, dossier: Path, consigne: str) -> tuple[str | None, str]:
         """Le verdict, et l'explication qui le précède. None si aucun n'est rendu."""
@@ -297,6 +386,11 @@ class AgentOpenCode:
             sessions[nom] = identifiant
             texte = json.dumps(sessions, indent=2)
             (self._journaux / "sessions.json").write_text(texte, encoding="utf-8")
+
+
+def _couper(texte: str, largeur: int = 300) -> str:
+    ligne = " ".join(texte.split())
+    return ligne if len(ligne) <= largeur else ligne[: largeur - 1] + "…"
 
 
 def _lire_regles(chemin: Path) -> str:

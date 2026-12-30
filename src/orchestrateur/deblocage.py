@@ -63,6 +63,9 @@ def resume_pour_opus(ticket: Ticket, etat: Etat) -> str:
     for echec in suivi.echecs[-_ECHECS_MAX:]:
         cause = " ; ".join(echec.messages) or "sans détail"
         lignes.append(_court(f"- Tentative {echec.tentative}, {echec.etape} : {cause}"))
+    if suivi.diagnostic:
+        lignes += ["", "## Diagnostic d'un autre modèle", ""]
+        lignes += [_court(x) for x in suivi.diagnostic.splitlines()[:8]]
     if suivi.signalements:
         lignes += ["", "## Signalé par l'agent", ""]
         lignes += [_court(f"- {x}") for x in suivi.signalements[-5:]]
@@ -96,6 +99,7 @@ def _repartir(
         session_codeur=None,
         remarques=remarques,
         motif_blocage="",
+        diagnostic="",
         de_zero=False,
         zero_fait=False,
         ancienne_session=None,

@@ -18,6 +18,8 @@ class Etape(StrEnum):
     CONTROLES = "contrôles"
     RELECTURE = "relecture"
     ARBITRAGE = "arbitrage"
+    DIAGNOSTIC = "diagnostic"
+    TICKET = "relecture du ticket"  # avant le lot, hors de la boucle
 
 
 class Verdict(StrEnum):
@@ -78,8 +80,8 @@ class Controles(Protocol):
 
     def essayer(self, ticket: Ticket, tentative: int, test: str) -> Essai: ...
 
-    def integrer(self, ticket: Ticket) -> None:
-        """Ajoute le ticket au code validé."""
+    def integrer(self, ticket: Ticket, tests: tuple[str, ...]) -> tuple[str, ...]:
+        """Ajoute le ticket au code validé, avec les tests du relecteur. Rend ce qui a été fait."""
 
 
 class Refus(Exception):

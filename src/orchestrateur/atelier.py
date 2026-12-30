@@ -38,6 +38,25 @@ class Atelier:
         self._racine = dossier.resolve()
         self._valide = self._racine / "valide"
 
+    @property
+    def valide(self) -> Path:
+        return self._valide
+
+    def commits_valides(self) -> list[tuple[str, str]]:
+        """Identifiant et sujet, du plus ancien au plus récent."""
+        if not (self._racine / "pret").exists():
+            return []
+        lignes = self._git(self._valide, "log", "--reverse", "--format=%H %s", "valide")
+        return [(x[:40], x[41:]) for x in lignes.splitlines()]
+
+    def ranger(self, ticket: Ticket) -> None:
+        """Supprime le dossier de travail d'un ticket dont le code est déjà livré."""
+        if self.dossier(ticket).exists():
+            chemin = str(self.dossier(ticket))
+            self._git(self._valide, "worktree", "remove", "--force", chemin)
+            self._git(self._valide, "branch", "-q", "-D", f"ticket-{ticket.numero}")
+            self._temoin(ticket).unlink(missing_ok=True)
+
     def dossier(self, ticket: Ticket) -> Path:
         return self._racine / f"ticket-{ticket.numero}"
 
@@ -82,12 +101,18 @@ class Atelier:
             )
         if touches := self._retablir_proteges(ticket):
             return _echec(f"Fichiers interdits modifiés, et rétablis : {', '.join(touches)}")
+        if erreur := self._controler(dossier):
+            return _echec(erreur)
+        self._enregistrer(dossier, f"Ticket {ticket.numero}, tentative {tentative}, contrôlé")
+        return Resultat(Verdict.OK)
+
+    def _controler(self, dossier: Path) -> str:
+        """La première erreur trouvée, vide si tout passe."""
         for commande in self._projet.controles:
             code, sortie = _lancer(commande, dossier)
             if code:
-                return _echec(f"{commande}\n{sortie}")
-        self._enregistrer(dossier, f"Ticket {ticket.numero}, tentative {tentative}, contrôlé")
-        return Resultat(Verdict.OK)
+                return f"{commande}\n{sortie}"
+        return ""
 
     def essayer(self, ticket: Ticket, tentative: int, test: str) -> Essai:
         """Lance le test proposé par le relecteur, sans le laisser dans le code."""
@@ -102,16 +127,33 @@ class Atelier:
             fichier.unlink(missing_ok=True)
         return Essai(code == 1, sortie)
 
-    def integrer(self, ticket: Ticket) -> None:
+    def integrer(self, ticket: Ticket, tests: tuple[str, ...]) -> tuple[str, ...]:
         """Ajoute le ticket au code validé, en un seul commit."""
         dossier = self.dossier(ticket)
-        if self._git(dossier, "status", "--porcelain"):
+        base = f"{self._projet.destination_tests}/test_relecteur_ticket_{ticket.numero}"
+        sauf_gardes = f":(exclude){base}*"  # restes d'un arrêt pendant cette fonction
+        if self._git(dossier, "status", "--porcelain", "--", ".", sauf_gardes):
             raise Refus(f"Ticket {ticket.numero} : le code a changé depuis les contrôles")
+        faits = tuple(self._garder(dossier, base, n, x) for n, x in enumerate(tests, 1))
+        self._enregistrer(dossier, f"Ticket {ticket.numero}, tests du relecteur")
         self._git(self._valide, "reset", "-q", "--hard")  # restes d'un arrêt brutal
         self._git(self._valide, "merge", "-q", "--squash", f"ticket-{ticket.numero}")
         if self._git(self._valide, "status", "--porcelain"):
             message = f"Ticket {ticket.numero} : {ticket.titre}"
             self._git(self._valide, "commit", "-q", "-m", message)
+        return faits
+
+    def _garder(self, dossier: Path, base: str, rang: int, test: str) -> str:
+        """Ajoute au projet un test du relecteur qui a révélé un vrai bug."""
+        nom = f"{base}_{rang}{Path(self._projet.test_relecteur).suffix}"
+        fichier = dossier / nom
+        fichier.write_text(test, encoding="utf-8", newline="\n")
+        for commande in self._projet.commandes_agent:  # mise en forme
+            _lancer(commande, dossier)
+        if erreur := self._controler(dossier):
+            fichier.unlink()
+            return f"Test du relecteur non gardé, il ne passe pas les contrôles\n{erreur}"
+        return f"Test du relecteur ajouté au projet : {nom}"
 
     # --- Dépôt ---
 

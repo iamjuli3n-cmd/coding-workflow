@@ -24,6 +24,7 @@ from orchestrateur.bilan import duree
 from orchestrateur.etat import Etat
 from orchestrateur.lecture import lire_dossier
 from orchestrateur.modele import Etape, Refus, Statut, Ticket
+from orchestrateur.observation import observer_dossier
 
 RESULTATS = "resultats.md"
 _RACINE = Path(__file__).resolve().parents[2]
@@ -33,6 +34,7 @@ _LANCEUR = (
 )
 _LIGNE_LOG = re.compile(r"(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (\S+) (\(tentative|→)")
 _HASARD = 0.05
+_ETAPES = [e for e in Etape if e is not Etape.TICKET]  # hors de la boucle
 
 
 @dataclass(frozen=True)
@@ -62,6 +64,8 @@ class Releve:
     durees: list[dict[str, float]] = field(default_factory=list)  # par passage, puis par étape
     outils: int = 0
     outils_rates: int = 0
+    boucles: int = 0
+    silence: float = 0
 
 
 def lire_mesure(chemin: Path) -> Mesure:
@@ -192,6 +196,9 @@ def _ajouter(releve: Releve, tickets: Sequence[Ticket], passage: Path) -> None:
             for etape, secondes in _durees(log.read_text(encoding="utf-8")):
                 etapes[etape] = etapes.get(etape, 0) + secondes
     releve.durees.append(etapes)
+    for observation in observer_dossier(passage / "agent").values():
+        releve.boucles += bool(observation.boucle)
+        releve.silence = max(releve.silence, observation.silence)
     for journal in (passage / "agent").glob("*.jsonl"):
         for ligne in journal.read_text(encoding="utf-8", errors="replace").splitlines():
             if '"tool_use"' in ligne:
@@ -246,10 +253,12 @@ def tableau(tickets: Sequence[Ticket], releves: dict[str, Releve]) -> str:
         ligne("Passages", lambda x: str(x.passages)),
         ligne("**Tickets réussis**", lambda x: f"**{x.reussis.total()} sur {x.lances}**"),
         ligne("Dont du premier coup", lambda x: str(x.premier_coup)),
-        *(ligne(f"Échecs, {e}", echecs(e)) for e in Etape),
+        *(ligne(f"Échecs, {e}", echecs(e)) for e in _ETAPES),
         ligne("Temps par passage (médiane)", temps(None)),
-        *(ligne(f"Dont {e}", temps(str(e))) for e in Etape),
+        *(ligne(f"Dont {e}", temps(str(e))) for e in _ETAPES),
         ligne("Actions refusées ou ratées", lambda x: f"{x.outils_rates} sur {x.outils}"),
+        ligne("Sessions qui tournent en rond", lambda x: str(x.boucles)),
+        ligne("Plus long silence de l'agent", lambda x: duree(x.silence)),
         ligne("Signalements", lambda x: str(x.signalements)),
         "",
         "## Réussites par ticket",

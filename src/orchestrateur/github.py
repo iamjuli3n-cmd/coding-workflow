@@ -46,8 +46,7 @@ class Miroir:
         prevenir: Callable[[str], None],
         commande: tuple[str, ...] = ("gh",),
     ) -> None:
-        if not re.fullmatch(r"[\w.-]+/[\w.-]+", depot):
-            raise Refus(f"Repo GitHub attendu sous la forme nom/repo, trouvé « {depot} »")
+        verifier_depot(depot)
         self._depot = depot
         self._tickets = dossier_tickets
         self._etat = etat
@@ -200,22 +199,37 @@ class Miroir:
         except FileNotFoundError:
             return {}
 
-    def _gh(self, *arguments: str, entree: str | None = None) -> str:
-        try:
-            fini = subprocess.run(
-                [*self._commande, *arguments, "-R", self._depot],
-                input=entree or "",
-                capture_output=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=_DELAI,
-                creationflags=GROUPE_A_PART,
-            )
-        except (OSError, subprocess.TimeoutExpired) as erreur:
-            raise PanneGitHub(str(erreur)) from erreur
-        if fini.returncode:
-            raise PanneGitHub((fini.stderr or fini.stdout).strip()[-300:])
-        return fini.stdout
+    def _gh(self, *arguments: str, entree: str = "") -> str:
+        return appeler_gh(self._commande, self._depot, arguments, entree)
+
+
+def verifier_depot(depot: str) -> None:
+    if not re.fullmatch(r"[\w.-]+/[\w.-]+", depot):
+        raise Refus(f"Repo GitHub attendu sous la forme nom/repo, trouvé « {depot} »")
+
+
+def appeler_gh(
+    commande: tuple[str, ...],
+    depot: str,
+    arguments: tuple[str, ...],
+    entree: str = "",
+    codes: tuple[int, ...] = (0,),
+) -> str:
+    try:
+        fini = subprocess.run(
+            [*commande, *arguments, "-R", depot],
+            input=entree,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=_DELAI,
+            creationflags=GROUPE_A_PART,
+        )
+    except (OSError, subprocess.TimeoutExpired) as erreur:
+        raise PanneGitHub(str(erreur)) from erreur
+    if fini.returncode not in codes:
+        raise PanneGitHub((fini.stderr or fini.stdout).strip()[-300:])
+    return fini.stdout
 
 
 def nettoyer(texte: str) -> str:

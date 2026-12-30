@@ -30,6 +30,7 @@ def test_arbitre_donne_tort_au_test(banc: Banc) -> None:
     # Le code est revérifié avec les tickets validés entre-temps.
     assert banc.etapes == ["1 arbitrage 1", "1 contrôles 1"]
     assert banc.integres == [1]
+    assert banc.gardes == ()  # jugé faux
     assert len({d.session for d in banc.demandes}) == 3  # codeur, relecteur, arbitre
 
 
@@ -41,6 +42,7 @@ def test_arbitre_donne_tort_au_code(banc: Banc) -> None:
     banc.demandes.clear()
     assert banc.ticket(ticket(1), scenario) is Statut.VALIDE
     arbitrage, correction = banc.demandes  # pas de nouvelle relecture : le test suffit
+    assert banc.gardes == ("test du relecteur",)
     assert "test du relecteur" in arbitrage.remarques[0]
     assert correction.remarques[-1] == "seuil inclus"
 

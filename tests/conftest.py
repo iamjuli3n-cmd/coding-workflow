@@ -38,6 +38,7 @@ class Banc:
     etapes: list[str] = field(default_factory=list)
     pause_pendant: str | None = None
     integres: list[int] = field(default_factory=list)
+    gardes: tuple[str, ...] = ()
 
     def etat(self) -> Etat:
         return Etat(self.dossier)  # toujours relu depuis le disque
@@ -85,8 +86,10 @@ class _Controles:
     def essayer(self, ticket: Ticket, tentative: int, test: str) -> Essai:
         return self.faux.essayer(ticket, tentative, test)
 
-    def integrer(self, ticket: Ticket) -> None:
+    def integrer(self, ticket: Ticket, tests: tuple[str, ...]) -> tuple[str, ...]:
         self.banc.integres.append(ticket.numero)
+        self.banc.gardes += tests
+        return ()
 
 
 @pytest.fixture

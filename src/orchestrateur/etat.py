@@ -41,6 +41,10 @@ class Suivi:
     arbitre_passe: bool = False
     essais_claude: int = 0
     secondes: float = 0
+    tests_gardes: tuple[str, ...] = ()  # du relecteur, ils ont révélé un bug corrigé depuis
+    diagnostic: str = ""
+    ticket_relu: str = ""  # empreinte du ticket à sa dernière relecture
+    questions: tuple[str, ...] = ()  # posées par cette relecture
     evenements: tuple[str, ...] = ()  # ce qui mérite d'être lu, dans l'ordre
 
 
@@ -123,6 +127,8 @@ def _lire_suivi(brut: dict[str, Any]) -> Suivi:
             "remarques": tuple(brut["remarques"]),
             "signalements": tuple(brut.get("signalements", ())),
             "evenements": tuple(brut.get("evenements", ())),
+            "tests_gardes": tuple(brut.get("tests_gardes", ())),
+            "questions": tuple(brut.get("questions", ())),
             "echecs": echecs,
         }
     )

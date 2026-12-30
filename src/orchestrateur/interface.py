@@ -26,6 +26,7 @@ from orchestrateur.deblocage import (
 )
 from orchestrateur.etat import Etat
 from orchestrateur.lecture import analyser_ticket, lire_fichiers
+from orchestrateur.livraison import Livreur
 from orchestrateur.lot import (
     Choix,
     dependances_manquantes,
@@ -34,6 +35,11 @@ from orchestrateur.lot import (
     verifier_dependances,
 )
 from orchestrateur.modele import Agent, Controles, Etape, Refus, Statut, Ticket
+from orchestrateur.relecture_tickets import (
+    questions_ouvertes,
+    relire_tickets,
+    tickets_a_relire,
+)
 
 _COLONNES = ("N°", "Ticket", "Statut", "Dépend", "Corr.")
 _LIGNES_LOG = 500
@@ -131,6 +137,7 @@ class Interface(App[None]):
         Binding("r", "reprendre", "Reprendre"),
         Binding("p", "pause", "Pause"),
         Binding("b", "bilan", "Bilan"),
+        Binding("v", "verifier", "Vérifier les tickets"),
         Binding("q", "quit", "Quitter"),
         # Affichées dans le panneau du ticket bloqué, pas dans la barre du bas.
         Binding("i", "indice", "Indice", show=False),
@@ -148,6 +155,7 @@ class Interface(App[None]):
         etat: Etat,
         atelier: Atelier | None = None,
         messages: list[str] | None = None,
+        livreur: Livreur | None = None,
     ) -> None:
         super().__init__()
         self._dossier = dossier_tickets
@@ -155,6 +163,7 @@ class Interface(App[None]):
         self._controles = controles
         self._etat = etat
         self._atelier = atelier
+        self._livreur = livreur
         self._messages = messages if messages is not None else []  # venus d'autres fils
         self._pause = threading.Event()
         self._en_marche = False
@@ -191,7 +200,12 @@ class Interface(App[None]):
         self._rafraichir()
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
-        if action in ("indice", "modifier", "corrige", "resume", "claude"):
+        if action == "modifier":
+            with suppress(NoMatches):
+                statut = self._etat.statut(self._selection().numero)
+                return statut in (Statut.BLOQUE, Statut.A_FAIRE)
+            return False
+        if action in ("indice", "corrige", "resume", "claude"):
             with suppress(NoMatches):  # fermeture en cours
                 return self._etat.statut(self._selection().numero) is Statut.BLOQUE
             return False
@@ -294,7 +308,11 @@ class Interface(App[None]):
         texte = Text()
         texte.append(f"{ticket.numero} : {ticket.titre}\n", "bold")
         etapes = [
-            x for x in Etape if x is not Etape.ARBITRAGE or suivi.etape is x or suivi.arbitre_passe
+            x
+            for x in Etape
+            if x in (Etape.CODAGE, Etape.CONTROLES, Etape.RELECTURE)
+            or x is suivi.etape
+            or (x is Etape.ARBITRAGE and suivi.arbitre_passe)
         ]
         for rang, etape in enumerate(etapes):
             if suivi.statut is Statut.VALIDE or rang < etapes.index(suivi.etape):
@@ -319,6 +337,10 @@ class Interface(App[None]):
             texte.append(
                 "Interrompu : la raison est dans le log. Touche r pour reprendre.\n\n", "yellow"
             )
+        if questions := questions_ouvertes(ticket, self._etat):
+            texte.append("À préciser avant de coder\n", "bold yellow")
+            texte.append("\n".join(questions) + "\n")
+            texte.append("[m] modifier le ticket\n\n")
         for signalement in self._etat.suivi(ticket.numero).signalements:
             texte.append("Signalé par l'agent\n", "bold yellow")
             texte.append(f"{signalement}\n\n")
@@ -364,6 +386,8 @@ class Interface(App[None]):
             executer_lot(
                 self._tickets, choix, self._agent, self._controles, self._etat, self._pause
             )
+            if self._livreur is not None and not self._pause.is_set():
+                self._livreur.livrer(self._tickets, self._etat, self._pause)
         except Exception as erreur:  # affichée ; l'étape interrompue sera reprise
             self._erreur = f"Arrêt inattendu : {type(erreur).__name__} : {erreur}"
         finally:
@@ -371,6 +395,35 @@ class Interface(App[None]):
                 ecrire_bilan(self._tickets, self._etat)
                 self._etat.enregistrer()  # réveille la copie sur GitHub
             self._messages.append("Lot arrêté : touche b pour le bilan")
+            self._en_marche = False
+
+    def action_verifier(self) -> None:
+        if self._en_marche:
+            self._refuser("Un lot est déjà en marche")
+            return
+        try:
+            self._charger_tickets()
+            self._remplir_table()
+        except Refus as refus:
+            self._refuser(str(refus))
+            return
+        if not tickets_a_relire(self._tickets, self._etat):
+            self._refuser("Tous les tickets à faire ont déjà été vérifiés")
+            return
+        self._pause.clear()
+        self._en_marche = True
+        self.run_worker(self._verifier, thread=True)
+
+    def _verifier(self) -> None:
+        try:
+            relire_tickets(self._tickets, self._agent, self._etat, self._pause)
+            nombre = sum(len(questions_ouvertes(t, self._etat)) for t in self._tickets)
+            self._messages.append(
+                f"Tickets vérifiés : {nombre} question(s), touche b pour les lire"
+            )
+        except Exception as erreur:
+            self._erreur = f"Vérification arrêtée : {erreur}"
+        finally:
             self._en_marche = False
 
     def _refuser(self, message: str) -> None:
@@ -466,8 +519,13 @@ class Interface(App[None]):
             return None
 
         def suite(enregistre: bool | None) -> None:
-            if enregistre:
+            if not enregistre:
+                return
+            if self._etat.statut(ticket.numero) is Statut.BLOQUE:
                 self._debloquer(ticket, lambda: relancer(ticket, self._etat, None))
+            else:
+                self._charger_tickets()
+                self._remplir_table()
 
         try:
             texte = chemin.read_text(encoding="utf-8-sig")

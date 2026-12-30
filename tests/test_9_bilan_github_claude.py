@@ -129,7 +129,8 @@ def test_deux_essais_de_claude_au_plus(banc: Banc) -> None:
         banc.etapes.clear()
         reprendre_apres_claude(ticket(1), banc.etat(), ("seuil flou",))
         assert banc.ticket(ticket(1), tout_rate) is Statut.BLOQUE
-        assert banc.etapes == [f"1 contrôles {3 + essai}"]  # le modèle local ne reprend pas la main
+        # Le modèle local donne son avis, mais ne reprend pas la main.
+        assert banc.etapes == [f"1 contrôles {3 + essai}", f"1 diagnostic {3 + essai}"]
         assert "Claude" in banc.etat().suivi(1).motif_blocage
     with pytest.raises(Refus, match="déjà fait"):
         reprendre_apres_claude(ticket(1), banc.etat())

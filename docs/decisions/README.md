@@ -20,7 +20,7 @@ La ligne **Origine** dit qui a choisi :
 | [08](08-relecture.md) | Qwen4 relit, et doit prouver ses remarques par un test | Recommandation acceptée |
 | [09](09-corrections.md) | Quatre chances, avec un essai de zéro au milieu | Recommandation acceptée |
 | [10](10-signalement.md) | L'agent signale un problème et continue | Ton choix |
-| [11](11-surveillance.md) | Surveiller l'agent pendant son travail | Ton choix |
+| [11](11-surveillance.md) | Observer l'agent, sans le couper pour l'instant | Ton choix |
 | [12](12-pr-par-feature.md) | Une PR par feature, avec des arrêts choisis | Recommandation acceptée |
 | [13](13-langages-et-examen.md) | Python puis Rust, avec un examen d'entrée | Recommandation acceptée |
 | [14](14-mesures.md) | Cinq passages, un seul changement à la fois | Recommandation acceptée |
@@ -30,5 +30,8 @@ La ligne **Origine** dit qui a choisi :
 | [18](18-opus-a-la-demande.md) | Opus prend un ticket quand tu le demandes | Ton choix |
 | [19](19-regles-de-code.md) | Deux fichiers de règles : bases et erreurs fréquentes | Ton choix |
 | [20](20-bilan-et-github.md) | Le même suivi dans le terminal et sur GitHub | Ton choix |
+| [21](21-pr-et-ci.md) | Une PR par feature, vérifiée par GitHub Actions | Ton choix |
+| [22](22-relecture-des-tickets.md) | Un autre modèle vérifie les tickets avant de coder | Ton choix |
+| [23](23-diagnostic.md) | Un diagnostic quand un ticket bloque | Ton choix |
 
 Une décision qui change n'est pas effacée : on ajoute la date, le nouveau choix et la raison.

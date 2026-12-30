@@ -11,6 +11,7 @@ Ce qui n'est pas précisé réussit.
 
 Un « echec » en relecture fournit un test, qui échoue tant que la relecture échoue.
 Un « echec » en arbitrage donne tort au code, « ok » donne tort au test.
+« ticket » pose une question avant le lot, « diagnostic » explique un blocage : « ambigu : … ».
 """
 
 import re
@@ -28,6 +29,8 @@ _ETAPES = {
     "controles": Etape.CONTROLES,
     "relecture": Etape.RELECTURE,
     "arbitrage": Etape.ARBITRAGE,
+    "diagnostic": Etape.DIAGNOSTIC,
+    "ticket": Etape.TICKET,
 }
 
 
@@ -70,6 +73,8 @@ class FauxAgent:
         resultat = self._scenario.jouer(demande.ticket.numero, demande.tentative, demande.etape)
         if demande.etape is Etape.RELECTURE and resultat.verdict is Verdict.ECHEC:
             return replace(resultat, test="test du relecteur")
+        if demande.etape is Etape.DIAGNOSTIC and resultat.signalements:
+            return Resultat(Verdict.OK, resultat.signalements)
         return resultat
 
 
@@ -83,8 +88,8 @@ class FauxControles:
     def essayer(self, ticket: Ticket, tentative: int, test: str) -> Essai:
         return Essai(self._scenario.prevoit_echec(ticket.numero, tentative, Etape.RELECTURE))
 
-    def integrer(self, ticket: Ticket) -> None:
-        pass
+    def integrer(self, ticket: Ticket, tests: tuple[str, ...]) -> tuple[str, ...]:
+        return ()
 
 
 def lire_scenario(chemin: Path, couper: Callable[[], NoReturn] = _lever_coupure) -> Scenario:

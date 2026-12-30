@@ -14,11 +14,12 @@ from orchestrateur.atelier import Atelier
 from orchestrateur.boucle import executer_ticket
 from orchestrateur.deblocage import reprendre_aux_controles
 from orchestrateur.etat import Etat
-from orchestrateur.modele import Etape, Panne, Refus, Statut
+from orchestrateur.modele import Demande, Etape, Panne, Refus, Statut
 from orchestrateur.opencode import AgentOpenCode
 from orchestrateur.projet import Projet, lire_projet
 
 PYTHON = Path(sys.executable).as_posix()
+PAS_DE_CAUSE = "dire('Rien à dire.\\nVERDICT : DÉVELOPPEUR')"
 CONFORME = "dire('Rien à redire.\\nVERDICT : CONFORME')"
 
 
@@ -141,6 +142,9 @@ def test_relecteur_prouve_puis_correction(chantier: Chantier) -> None:
     assert correction[correction.index("--session") + 1] == "ses_0"
     assert "le nom manque" in correction[-1] and "AttributeError" in correction[-1]
     assert not (chantier.racine / "atelier" / "valide" / "essai_relecteur.py").exists()
+    # Le test a révélé un vrai bug : il rejoint les tests du projet.
+    assert "commun.nom" in chantier.valide("tests/test_relecteur_ticket_1_1.py")
+    assert "ajouté au projet" in chantier.etat().suivi(1).evenements[-1]
     assert not (chantier.dossier(1) / "essai_relecteur.py").exists()
 
 
@@ -167,6 +171,37 @@ def test_arbitre(chantier: Chantier, tort: str) -> None:
         assert "Le ticket dit ceci." in chantier.appels()[1][-1]
     else:
         assert "Le ticket dit ceci." in chantier.etat().suivi(1).signalements[0]
+
+
+def test_test_garde_seulement_s_il_passe_les_controles(chantier: Chantier) -> None:
+    refuse = (
+        "import commun, sys\ncommun.nom\nif len(sys.argv) != 1 or 'runpy' in sys.modules: 1 / 0"
+    )
+    juste = ecrire("commun.py", "valeur_1 = 1\n")
+    complet = ecrire("commun.py", "valeur_1 = 1\nnom = 'x'\n")
+    assert chantier.lancer(1, juste, bloquant(refuse), complet, CONFORME) is Statut.VALIDE
+    assert "non gardé" in chantier.etat().suivi(1).evenements[-1]
+    tests = chantier.racine / "atelier" / "valide" / "tests"
+    assert [x.name for x in tests.iterdir()] == ["ticket_1.py"]
+
+
+def test_relecture_du_ticket(chantier: Chantier) -> None:
+    avis = (
+        "Je regarde.\n- QUESTION : à 50 € pile ?\nQUESTION : b\nQUESTION : c\nQUESTION : d\n"
+        "DÉPENDANCE : #2, il corrige le seuil\nVERDICT : À PRÉCISER"
+    )
+    (chantier.racine / "actions.json").write_text(json.dumps([f"dire({avis!r})"]), "utf-8")
+    atelier = Atelier(chantier.racine / "atelier", chantier.projet)
+    agent = AgentOpenCode(atelier, chantier.projet, chantier.racine / "agent")
+    demande = Demande(ticket(1), Etape.TICKET, "s", 0, ("- #2, Autre : x",))
+    resultat = agent.executer(demande)
+    assert resultat.signalements == (
+        "QUESTION : à 50 € pile ?",
+        "QUESTION : b",
+        "QUESTION : c",
+        "DÉPENDANCE : #2, il corrige le seuil",
+    )
+    assert "- #2, Autre : x" in chantier.appels()[0][-1]
 
 
 def test_essai_de_zero(chantier: Chantier, tmp_path: Path) -> None:
@@ -243,17 +278,24 @@ def test_relecteur_sans_verdict_relance_une_fois(chantier: Chantier) -> None:
 def test_agent_trop_long_arrete(chantier: Chantier) -> None:
     chantier.projet = replace(chantier.projet, minutes=2 / 60)
     juste = ecrire("commun.py", "valeur_1 = 1\n")
-    # Le quatrième appel est la demande d'arrêt envoyée au service d'OpenCode.
+    cause = "dire('Ticket trop gros.\\nVERDICT : TICKET')"
+    # Le deuxième appel est la demande d'arrêt envoyée au service d'OpenCode.
     (chantier.racine / "actions.json").write_text("[]", encoding="utf-8")
-    assert chantier.lancer(1, "time.sleep(30)", "", juste, CONFORME) is Statut.VALIDE
+    assert (
+        chantier.lancer(1, "dire('Je cherche.'); time.sleep(30)", "", cause, juste, CONFORME)
+        is Statut.VALIDE
+    )
     assert chantier.appels()[1] == ["api", "POST", "/api/session/ses_0/interrupt"]
+    diagnostic, reprise = chantier.appels()[2][-1], chantier.appels()[3][-1]
+    assert "Je cherche." in diagnostic and "travail inachevé" in diagnostic
+    assert "Ticket trop gros." in reprise
     # Le code inachevé est refusé sans passer par les contrôles.
     assert "travail inachevé" in chantier.etat().suivi(1).echecs[0].messages[0]
 
 
 def test_conflit_rendu_a_l_agent(chantier: Chantier) -> None:
     faux = ecrire("commun.py", "valeur_2 = 0\n")
-    assert chantier.lancer(2, *[faux] * 5) is Statut.BLOQUE
+    assert chantier.lancer(2, *[faux] * 5, PAS_DE_CAUSE) is Statut.BLOQUE
     assert chantier.lancer(1, ecrire("commun.py", "valeur_1 = 1\n"), CONFORME) is Statut.VALIDE
     reprendre_aux_controles(ticket(2), chantier.etat())
     resolu = ecrire("commun.py", "valeur_1 = 1\nvaleur_2 = 2\n")
@@ -263,7 +305,7 @@ def test_conflit_rendu_a_l_agent(chantier: Chantier) -> None:
 
 
 def test_correction_faite_par_l_utilisateur(chantier: Chantier) -> None:
-    assert chantier.lancer(1, *["pass"] * 5) is Statut.BLOQUE
+    assert chantier.lancer(1, *["pass"] * 5, PAS_DE_CAUSE) is Statut.BLOQUE
     (chantier.dossier(1) / "commun.py").write_text("valeur_1 = 1\n", encoding="utf-8")
     reprendre_aux_controles(ticket(1), chantier.etat())
     assert chantier.lancer(1, CONFORME) is Statut.VALIDE

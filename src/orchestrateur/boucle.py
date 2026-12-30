@@ -22,6 +22,7 @@ from orchestrateur.modele import (
 )
 
 CORRECTIONS_MAX = 3
+_ECHECS_DIAGNOSTIC = 6
 
 
 def executer_lot(
@@ -76,7 +77,10 @@ def executer_ticket(
             else:
                 resultat = agent.executer(demande)
             if etape in (Etape.RELECTURE, Etape.ARBITRAGE) and resultat.verdict is Verdict.OK:
-                controles.integrer(ticket)
+                faits = controles.integrer(ticket, suivi.tests_gardes)
+                suivi.evenements += faits
+                for fait in faits:
+                    etat.noter(ticket.numero, fait)
         except Refus as refus:
             etat.noter(ticket.numero, f"{etape} interrompu : {refus}")
             raise
@@ -100,12 +104,17 @@ def executer_ticket(
 def _relire(demande: Demande, suivi: Suivi, agent: Agent, controles: Controles) -> Resultat:
     """Le relecteur ne bloque que s'il fournit un test, et si ce test échoue vraiment."""
     ticket, tentative = demande.ticket, demande.tentative
-    if suivi.test_relecteur:
-        essai = controles.essayer(ticket, tentative, suivi.test_relecteur)
+    # Un bug déjà corrigé peut revenir, surtout après un essai de zéro.
+    for test in dict.fromkeys((*suivi.tests_gardes, suivi.test_relecteur)):
+        if not test:
+            continue
+        essai = controles.essayer(ticket, tentative, test)
         if essai.echoue:
-            message = _preuve("Le test du relecteur échoue encore.", suivi.test_relecteur, essai)
-            return Resultat(Verdict.ECHEC, (message,), test=suivi.test_relecteur)
-        suivi.test_relecteur = ""
+            message = _preuve("Le test du relecteur échoue encore.", test, essai)
+            return Resultat(Verdict.ECHEC, (message,), test=test)
+    if suivi.test_relecteur and suivi.test_relecteur not in suivi.tests_gardes:
+        suivi.tests_gardes += (suivi.test_relecteur,)
+    suivi.test_relecteur = ""
     if suivi.arbitre_passe:
         return Resultat(Verdict.OK)  # le seul point contesté est réglé
 
@@ -125,6 +134,7 @@ def _arbitrer(demande: Demande, suivi: Suivi, agent: Agent, controles: Controles
     avis = agent.executer(demande)
     if avis.verdict is Verdict.ECHEC:
         return avis
+    suivi.tests_gardes = tuple(x for x in suivi.tests_gardes if x != suivi.test_relecteur)
     suivi.test_relecteur = ""
     # D'autres tickets ont pu être validés depuis les contrôles : il faut les refaire avec eux.
     resultat = controles.verifier(demande.ticket, demande.tentative)
@@ -143,7 +153,8 @@ def rapport_blocage(ticket: Ticket, etat: Etat) -> str:
     ]
     entete = f"Ticket {ticket.numero} bloqué ({ticket.titre}) : {suivi.motif_blocage}"
     signalements = [f"- Signalé par l'agent : {x}" for x in suivi.signalements]
-    return "\n".join([entete, *causes, *signalements])
+    diagnostic = [f"Diagnostic : {suivi.diagnostic}"] if suivi.diagnostic else []
+    return "\n".join([entete, *diagnostic, *causes, *signalements])
 
 
 def _preparer(ticket: Ticket, suivi: Suivi) -> Demande:
@@ -154,6 +165,13 @@ def _preparer(ticket: Ticket, suivi: Suivi) -> Demande:
     if suivi.etape is Etape.ARBITRAGE:
         session = _nouvelle_session(ticket, suivi, "arbitre")
         return Demande(ticket, suivi.etape, session, suivi.tentative, suivi.remarques)
+    if suivi.etape is Etape.DIAGNOSTIC:
+        session = _nouvelle_session(ticket, suivi, "diagnostic")
+        echecs = tuple(
+            f"Tentative {e.tentative}, {e.etape} : {' ; '.join(e.messages)}"
+            for e in suivi.echecs[-_ECHECS_DIAGNOSTIC:]
+        )
+        return Demande(ticket, suivi.etape, session, suivi.tentative, echecs)
     if suivi.etape is Etape.CODAGE and suivi.session_codeur is None:
         suivi.session_codeur = _nouvelle_session(ticket, suivi, "codeur")
     return Demande(
@@ -178,6 +196,9 @@ def _appliquer(resultat: Resultat, suivi: Suivi) -> None:
     suivi.evenements += tuple(f"Signalement\n{x}" for x in resultat.signalements)
     if etape is Etape.CODAGE:
         suivi.de_zero = False
+    if etape is Etape.DIAGNOSTIC:
+        _retenir_diagnostic(suivi, "\n".join(resultat.messages))
+        return
     if resultat.verdict is Verdict.OK:
         _avancer(suivi)
         return
@@ -208,6 +229,21 @@ def _appliquer(resultat: Resultat, suivi: Suivi) -> None:
         _bloquer(suivi, f"{CORRECTIONS_MAX} corrections ratées", resultat)
     else:
         _corriger(suivi, resultat)
+        if etape is Etape.CODAGE:  # le temps est dépassé : comprendre avant de réessayer
+            suivi.etape = Etape.DIAGNOSTIC
+
+
+def _retenir_diagnostic(suivi: Suivi, avis: str) -> None:
+    """Il informe l'utilisateur et l'essai suivant, il ne décide de rien."""
+    suivi.diagnostic = avis
+    if avis:
+        suivi.evenements += (f"Diagnostic\n{avis}",)
+    if suivi.motif_blocage:
+        suivi.statut = Statut.BLOQUE
+        suivi.etape = suivi.echecs[-1].etape
+    else:
+        suivi.etape = Etape.CODAGE
+        suivi.remarques += (f"Diagnostic d'un autre développeur : {avis}",) if avis else ()
 
 
 def _corriger(suivi: Suivi, resultat: Resultat) -> None:
@@ -228,9 +264,10 @@ def _corriger(suivi: Suivi, resultat: Resultat) -> None:
 
 
 def _bloquer(suivi: Suivi, motif: str, resultat: Resultat) -> None:
-    suivi.statut = Statut.BLOQUE
+    """Le ticket ne sera plus corrigé. Il reste à dire pourquoi."""
     suivi.motif_blocage = motif
     suivi.remarques = resultat.messages
+    suivi.etape = Etape.DIAGNOSTIC
 
 
 def _avancer(suivi: Suivi) -> None:
