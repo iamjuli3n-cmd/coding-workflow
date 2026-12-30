@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from orchestrateur import bilan
-from orchestrateur.atelier import GROUPE_A_PART
+from orchestrateur.atelier import A_PART
 from orchestrateur.etat import Etat
 from orchestrateur.lecture import ecrire_ticket, lire_dossier
 from orchestrateur.modele import Refus, Statut, Ticket
@@ -223,7 +223,7 @@ def appeler_gh(
             encoding="utf-8",
             errors="replace",
             timeout=_DELAI,
-            creationflags=GROUPE_A_PART,
+            **A_PART,
         )
     except (OSError, subprocess.TimeoutExpired) as erreur:
         raise PanneGitHub(str(erreur)) from erreur

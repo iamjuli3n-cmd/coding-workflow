@@ -14,7 +14,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from orchestrateur.atelier import GROUPE_A_PART, Atelier
+from orchestrateur.atelier import A_PART, Atelier
 from orchestrateur.etat import Etat
 from orchestrateur.github import PanneGitHub, appeler_gh, nettoyer, verifier_depot
 from orchestrateur.modele import Refus, Statut, Ticket
@@ -220,7 +220,7 @@ class Livreur:
             encoding="utf-8",
             errors="replace",
             timeout=_DELAI_GIT,
-            creationflags=GROUPE_A_PART,
+            **A_PART,
         )
 
 

@@ -7,8 +7,12 @@ L'atelier lance aussi les vrais contrôles. Le projet d'origine n'est jamais mod
 import os
 import shlex
 import shutil
+import signal
 import subprocess
+import sys
+from contextlib import suppress
 from pathlib import Path
+from typing import Any
 
 from orchestrateur.lecture import ecrire_ticket
 from orchestrateur.modele import Essai, Refus, Resultat, Ticket, Verdict
@@ -19,7 +23,7 @@ SIGNALEMENT = "SIGNALEMENT.md"
 DIFF = "CHANGEMENTS.diff"
 REGLAGES = "opencode.jsonc"
 POUR_CLAUDE = "POUR_CLAUDE.md"
-_A_PART = (TICKET, SIGNALEMENT, DIFF, REGLAGES, POUR_CLAUDE)  # jamais dans le code du projet
+_FICHIERS = (TICKET, SIGNALEMENT, DIFF, REGLAGES, POUR_CLAUDE)  # jamais dans le code du projet
 _IGNORES = shutil.ignore_patterns(".git", "target", ".venv", "node_modules", "__pycache__")
 _LIGNES_MAX = 60
 _DELAI_CONTROLE = 300  # secondes
@@ -27,9 +31,9 @@ _TROP_LONG = 124
 
 # Ctrl+C demande une pause à l'orchestrateur : il ne doit pas tuer l'étape en cours.
 # Et aucune étape ne doit ouvrir de fenêtre noire sous Windows.
-GROUPE_A_PART = (
-    subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
-)
+A_PART: dict[str, Any] = {"start_new_session": True}
+if sys.platform == "win32":
+    A_PART = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW}
 
 
 class Atelier:
@@ -182,7 +186,7 @@ class Atelier:
     def _exclure(self) -> None:
         exclus = self._valide / ".git" / "info" / "exclude"
         exclus.parent.mkdir(exist_ok=True)
-        noms = filter(None, (*_A_PART, self._projet.test_relecteur))
+        noms = filter(None, (*_FICHIERS, self._projet.test_relecteur))
         exclus.write_text("".join(f"/{nom}\n" for nom in noms), encoding="utf-8")
 
     def _enregistrer(self, dossier: Path, message: str) -> None:
@@ -263,7 +267,7 @@ def _executer(commande: list[str], dossier: Path) -> subprocess.CompletedProcess
         capture_output=True,
         encoding="utf-8",
         errors="replace",
-        creationflags=GROUPE_A_PART,
+        **A_PART,
     )
 
 
@@ -278,7 +282,7 @@ def _lancer(commande: str, dossier: Path) -> tuple[int, str]:
             stderr=subprocess.STDOUT,
             encoding="utf-8",
             errors="replace",
-            creationflags=GROUPE_A_PART,
+            **A_PART,
         )
     except OSError as erreur:
         raise Refus(f"Contrôle impossible à lancer « {commande} » : {erreur}") from erreur
@@ -293,8 +297,9 @@ def _lancer(commande: str, dossier: Path) -> tuple[int, str]:
 
 def arreter(processus: subprocess.Popen[str]) -> None:
     """Arrête le programme et ceux qu'il a lancés."""
-    if os.name == "nt":
+    if sys.platform == "win32":
         subprocess.run(["taskkill", "/T", "/F", "/PID", str(processus.pid)], capture_output=True)
     else:
-        processus.kill()
+        with suppress(ProcessLookupError):
+            os.killpg(processus.pid, signal.SIGKILL)
     processus.wait()

@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from orchestrateur.atelier import DIFF, GROUPE_A_PART, REGLAGES, SIGNALEMENT, Atelier, arreter
+from orchestrateur.atelier import A_PART, DIFF, REGLAGES, SIGNALEMENT, Atelier, arreter
 from orchestrateur.modele import Demande, Etape, Panne, Refus, Resultat, Ticket, Verdict
 from orchestrateur.projet import Projet
 
@@ -299,7 +299,7 @@ class AgentOpenCode:
                     stderr=sortie_erreurs,
                     encoding="utf-8",
                     errors="replace",
-                    creationflags=GROUPE_A_PART,
+                    **A_PART,
                 )
             except OSError as erreur:
                 raise Refus(f"OpenCode impossible à lancer : {erreur}") from erreur
