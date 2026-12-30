@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Prévient l'utilisateur sans arrêter le travail.
+case "$1" in
+    ambigu | test-faux) ;;
+    *) echo 'Usage : signaler ambigu "raison"  ou  signaler test-faux "raison"' >&2; exit 2 ;;
+esac
+[ -n "$2" ] || { echo "Il manque la raison." >&2; exit 2; }
+printf '%s : %s\n' "$1" "$2" >> /sortie/signalements.txt
+echo "Signalement enregistré. Continue le ticket."

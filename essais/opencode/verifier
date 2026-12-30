@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Tous les contrôles, avec des erreurs courtes. S'arrête au premier échec.
+cd /travail || exit 2
+controle() {
+    local nom=$1 sortie
+    shift
+    if ! sortie=$(timeout 120 "$@" 2>&1); then
+        echo "ÉCHEC : $nom"
+        grep -vE '^\s*(Compiling|Checking|Finished|Running|Blocking)|\.\.\. ok$|^\s*$' <<<"$sortie" | head -60
+        exit 1
+    fi
+    echo "ok : $nom"
+}
+controle formatage cargo fmt --check
+controle lint cargo clippy --quiet --all-targets -- -D warnings
+controle tests cargo test --quiet
+echo "Tout passe."
