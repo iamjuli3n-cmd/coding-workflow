@@ -1,3 +1,3 @@
-# Erreurs fréquentes du modèle
+# Frequent model mistakes
 
-Lues par l'agent seulement après un échec. Une erreur entre ici si elle est revenue au moins deux fois **et** que l'utilisateur l'accepte. Une ligne par erreur, commençant par « - ».
+The agent reads this only after a failure. A mistake goes here once it has come back at least twice **and** the user has accepted it. One line per mistake, starting with "- ".

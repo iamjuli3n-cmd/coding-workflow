@@ -1,11 +1,11 @@
-# Bases d'un code Python professionnel
+# Professional Python basics
 
-- **Une fonction, une tâche**, avec un nom qui dit ce qu'elle rend. Découpe quand une partie a un sens seule, pas pour raccourcir.
-- **Réutilise avant d'écrire.** Cherche dans le projet une fonction qui fait déjà le travail. Une même règle ne s'écrit qu'à un endroit.
-- **Corrige la cause, pas le symptôme.** Si une fonction partagée est fausse, corrige-la, pas chacun de ses appels.
-- **Reste dans le périmètre.** Pas d'option, de couche ou de paramètre que le ticket ne demande pas.
-- **Choisis la bonne structure.** `dict` ou `set` pour retrouver un élément, `deque` pour retirer au début. Pas de boucle dans une boucle sur les mêmes données si un regroupement ou un tri suffit.
-- **Refuse les données invalides à l'entrée**, avec l'erreur prévue par le ticket. N'attrape que les exceptions que tu sais traiter.
-- **Ne modifie pas les arguments reçus.** Préfère une `dataclass(frozen=True)` à un dictionnaire pour des données de forme fixe.
-- **Commente le pourquoi**, quand il ne se voit pas dans le code. Jamais ce que fait la ligne.
-- **Teste les limites** : vide, zéro, première et dernière valeur, juste avant et juste après le seuil.
+- **One function, one job**, with a name that says what it returns. Split when a part makes sense on its own, not just to make it shorter.
+- **Reuse before you write.** Look in the project for a function that already does the work. Each rule lives in one place only.
+- **Fix the cause, not the symptom.** If a shared function is wrong, fix it, not each of its callers.
+- **Stay in scope.** Add no option, layer or parameter that the ticket does not ask for.
+- **Pick the right structure.** `dict` or `set` to look things up, `deque` to remove from the front. No nested loop over the same data when grouping or sorting is enough.
+- **Reject invalid data at the entry point**, with the error the ticket specifies. Catch only the exceptions you know how to handle.
+- **Do not modify the arguments you receive.** For data with a fixed shape, prefer a `dataclass(frozen=True)` to a dictionary.
+- **Comment the why** when the code does not show it. Never describe what the line does.
+- **Test the edges**: empty, zero, first and last value, just before and just after a threshold.

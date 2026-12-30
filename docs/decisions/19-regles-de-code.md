@@ -33,3 +33,5 @@ Source, lue en résumé : [Evaluating AGENTS.md](https://arxiv.org/html/2602.119
 `regles/python.md` et `regles/python-erreurs.md`, désignés dans `projet.toml`. Le premier est **à valider par toi**. Le second est vide. Le bilan propose les erreurs revenues au moins deux fois, et c'est toi qui les ajoutes.
 
 `ruff` vérifie en plus la complexité des fonctions (`C90`), les boucles inutiles (`PERF`) et les constructions maladroites (`C4`).
+
+**En anglais**, ton choix du 2026-12-30 : ces fichiers s'adressent au modèle, qui comprend sans doute mieux l'anglais. Ce n'est pas mesuré. Les tickets et les consignes restent en français.
