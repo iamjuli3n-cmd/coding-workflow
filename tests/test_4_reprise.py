@@ -40,7 +40,9 @@ def test_coupure_pendant_la_deuxieme_correction(banc: Banc) -> None:
     reprise = banc.demandes[0]
     assert banc.etat().suivi(1).corrections == 2
     assert reprise.session != interrompue.session
-    assert reprise.remarques == interrompue.remarques == ("c1",)
+    assert reprise.remarques == interrompue.remarques
+    assert reprise.remarques == ("Échec 1, contrôles : c0", "Échec 2, contrôles : c1")
+    assert reprise.de_zero and interrompue.de_zero
 
 
 def test_le_ticket_interrompu_passe_avant(banc: Banc) -> None:

@@ -13,7 +13,7 @@ from orchestrateur.faux import FauxAgent, FauxControles, analyser_scenario
 from orchestrateur.interface import Interface
 from orchestrateur.lecture import RUBRIQUES
 from orchestrateur.lot import Choix
-from orchestrateur.modele import Agent, Demande, Resultat, Statut, Ticket
+from orchestrateur.modele import Agent, Demande, Essai, Resultat, Statut, Ticket
 
 
 def texte_ticket(
@@ -37,6 +37,7 @@ class Banc:
     demandes: list[Demande] = field(default_factory=list)
     etapes: list[str] = field(default_factory=list)
     pause_pendant: str | None = None
+    integres: list[int] = field(default_factory=list)
 
     def etat(self) -> Etat:
         return Etat(self.dossier)  # toujours relu depuis le disque
@@ -80,6 +81,12 @@ class _Controles:
     def verifier(self, ticket: Ticket, tentative: int) -> Resultat:
         self.banc._noter(f"{ticket.numero} contrôles {tentative}")
         return self.faux.verifier(ticket, tentative)
+
+    def essayer(self, ticket: Ticket, tentative: int, test: str) -> Essai:
+        return self.faux.essayer(ticket, tentative, test)
+
+    def integrer(self, ticket: Ticket) -> None:
+        self.banc.integres.append(ticket.numero)
 
 
 @pytest.fixture

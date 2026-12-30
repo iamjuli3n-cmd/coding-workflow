@@ -8,6 +8,7 @@ from typing import Protocol
 class Statut(StrEnum):
     A_FAIRE = "à faire"
     EN_COURS = "en cours"
+    A_VERIFIER = "à vérifier"  # attend l'arbitre
     VALIDE = "validé"
     BLOQUE = "bloqué"
 
@@ -16,6 +17,7 @@ class Etape(StrEnum):
     CODAGE = "codage"
     CONTROLES = "contrôles"
     RELECTURE = "relecture"
+    ARBITRAGE = "arbitrage"
 
 
 class Verdict(StrEnum):
@@ -38,7 +40,9 @@ class Demande:
     etape: Etape
     session: str
     tentative: int
-    remarques: tuple[str, ...]
+    remarques: tuple[str, ...]  # la note : ce qui a échoué avant
+    de_zero: bool = False  # repartir du code validé, sans l'ancien code
+    ancienne_session: str | None = None  # celle qui a échoué, pour lui demander un résumé
 
 
 @dataclass(frozen=True)
@@ -47,6 +51,7 @@ class Resultat:
     messages: tuple[str, ...] = ()
     # Doutes de l'agent (ticket ambigu, test faux). Ils n'arrêtent pas le travail.
     signalements: tuple[str, ...] = ()
+    test: str = ""  # la preuve du relecteur
 
 
 @dataclass(frozen=True)
@@ -56,12 +61,25 @@ class Echec:
     messages: tuple[str, ...]
 
 
+@dataclass(frozen=True)
+class Essai:
+    """Un test du relecteur, lancé par l'orchestrateur."""
+
+    echoue: bool  # faux aussi si le test est inutilisable : il ne prouve alors rien
+    sortie: str = ""
+
+
 class Agent(Protocol):
     def executer(self, demande: Demande) -> Resultat: ...
 
 
 class Controles(Protocol):
     def verifier(self, ticket: Ticket, tentative: int) -> Resultat: ...
+
+    def essayer(self, ticket: Ticket, tentative: int, test: str) -> Essai: ...
+
+    def integrer(self, ticket: Ticket) -> None:
+        """Ajoute le ticket au code validé."""
 
 
 class Refus(Exception):

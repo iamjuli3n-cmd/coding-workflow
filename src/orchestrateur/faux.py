@@ -8,21 +8,26 @@
 Valeurs : "ok", "echec : <message>", "ambigu : <message>", "coupure".
 « ambigu » signale un doute, et l'étape réussit.
 Ce qui n'est pas précisé réussit.
+
+Un « echec » en relecture fournit un test, qui échoue tant que la relecture échoue.
+Un « echec » en arbitrage donne tort au code, « ok » donne tort au test.
 """
 
 import re
 import time
 import tomllib
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import NoReturn
 
-from orchestrateur.modele import Demande, Etape, Refus, Resultat, Ticket, Verdict
+from orchestrateur.modele import Demande, Essai, Etape, Refus, Resultat, Ticket, Verdict
 
 _ETAPES = {
     "codage": Etape.CODAGE,
     "controles": Etape.CONTROLES,
     "relecture": Etape.RELECTURE,
+    "arbitrage": Etape.ARBITRAGE,
 }
 
 
@@ -52,13 +57,20 @@ class Scenario:
             self._couper()
         return reponse
 
+    def prevoit_echec(self, numero: int, tentative: int, etape: Etape) -> bool:
+        reponse = self._reponses.get((numero, tentative, etape))
+        return reponse is not None and reponse.verdict is Verdict.ECHEC
+
 
 class FauxAgent:
     def __init__(self, scenario: Scenario) -> None:
         self._scenario = scenario
 
     def executer(self, demande: Demande) -> Resultat:
-        return self._scenario.jouer(demande.ticket.numero, demande.tentative, demande.etape)
+        resultat = self._scenario.jouer(demande.ticket.numero, demande.tentative, demande.etape)
+        if demande.etape is Etape.RELECTURE and resultat.verdict is Verdict.ECHEC:
+            return replace(resultat, test="test du relecteur")
+        return resultat
 
 
 class FauxControles:
@@ -67,6 +79,12 @@ class FauxControles:
 
     def verifier(self, ticket: Ticket, tentative: int) -> Resultat:
         return self._scenario.jouer(ticket.numero, tentative, Etape.CONTROLES)
+
+    def essayer(self, ticket: Ticket, tentative: int, test: str) -> Essai:
+        return Essai(self._scenario.prevoit_echec(ticket.numero, tentative, Etape.RELECTURE))
+
+    def integrer(self, ticket: Ticket) -> None:
+        pass
 
 
 def lire_scenario(chemin: Path, couper: Callable[[], NoReturn] = _lever_coupure) -> Scenario:

@@ -34,12 +34,21 @@ class Suivi:
     echecs: list[Echec] = field(default_factory=list)
     motif_blocage: str = ""
     signalements: tuple[str, ...] = ()
+    de_zero: bool = False  # le prochain codage repart du code validé
+    zero_fait: bool = False
+    ancienne_session: str | None = None
+    test_relecteur: str = ""  # a échoué au moins une fois, et n'a pas encore réussi
+    arbitre_passe: bool = False
+    essais_claude: int = 0
+    secondes: float = 0
+    evenements: tuple[str, ...] = ()  # ce qui mérite d'être lu, dans l'ordre
 
 
 class Etat:
     def __init__(self, dossier: Path, ecouteur: Callable[[int, str], None] | None = None) -> None:
         self.dossier = dossier
         self.ecouteur = ecouteur
+        self.apres_enregistrement: Callable[[], None] | None = None
         self._chemin = dossier / "etat.json"
         self._verrou = threading.RLock()
         self._suivis: dict[int, Suivi] = self._charger()
@@ -67,6 +76,8 @@ class Etat:
                 fichier.flush()
                 os.fsync(fichier.fileno())
             _insister(lambda: os.replace(provisoire, self._chemin))
+        if self.apres_enregistrement is not None:
+            self.apres_enregistrement()
 
     def noter(self, numero: int, message: str) -> None:
         """Ajoute une ligne au log du ticket et prévient l'écouteur."""
@@ -111,6 +122,7 @@ def _lire_suivi(brut: dict[str, Any]) -> Suivi:
             "etape": Etape(brut["etape"]),
             "remarques": tuple(brut["remarques"]),
             "signalements": tuple(brut.get("signalements", ())),
+            "evenements": tuple(brut.get("evenements", ())),
             "echecs": echecs,
         }
     )

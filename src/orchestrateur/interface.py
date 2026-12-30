@@ -6,15 +6,24 @@ from contextlib import suppress
 from pathlib import Path
 
 from rich.text import Text
-from textual.app import App, ComposeResult
+from textual.app import App, ComposeResult, SuspendNotSupported
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.css.query import NoMatches
 from textual.screen import ModalScreen
-from textual.widgets import DataTable, Footer, Input, RichLog, Static, TextArea
+from textual.widgets import DataTable, Footer, Input, Markdown, RichLog, Static, TextArea
 
+from orchestrateur.atelier import Atelier
+from orchestrateur.bilan import bilan, ecrire_bilan
 from orchestrateur.boucle import CORRECTIONS_MAX, executer_lot, rapport_blocage
-from orchestrateur.deblocage import relancer, reprendre_aux_controles, resume_pour_opus
+from orchestrateur.claude import lancer_claude
+from orchestrateur.deblocage import (
+    relancer,
+    reprendre_apres_claude,
+    reprendre_aux_controles,
+    resume_pour_opus,
+    verifier_essai_claude,
+)
 from orchestrateur.etat import Etat
 from orchestrateur.lecture import analyser_ticket, lire_fichiers
 from orchestrateur.lot import (
@@ -32,7 +41,8 @@ _ACTIONS_BLOQUE = """
 [i] relancer avec un indice
 [m] modifier le ticket
 [c] j'ai corrigé moi-même
-[o] préparer un résumé pour Opus"""
+[o] préparer un résumé pour Opus
+[g] ouvrir Claude sur ce ticket (consomme ton quota)"""
 
 
 class Saisie(ModalScreen[str | None]):
@@ -79,6 +89,21 @@ class Editeur(ModalScreen[bool]):
             self.query_one("#aide", Static).update(Text(f"Non enregistré. {erreur}", "red"))
 
 
+class Lecture(ModalScreen[None]):
+    """Un texte à lire, sur tout l'écran."""
+
+    BINDINGS = [Binding("escape,b,q", "dismiss(None)", "Fermer")]
+
+    def __init__(self, contenu: str) -> None:
+        super().__init__()
+        self._contenu = contenu
+
+    def compose(self) -> ComposeResult:
+        with VerticalScroll():
+            yield Markdown(self._contenu)
+        yield Static("Échap : fermer", id="aide")
+
+
 class Interface(App[None]):
     TITLE = "Orchestrateur"
     ENABLE_COMMAND_PALETTE = False
@@ -95,6 +120,7 @@ class Interface(App[None]):
     Saisie { align: center middle; }
     #boite { width: 70; max-width: 95%; height: auto; border: round $accent; padding: 1; }
     Editeur TextArea { height: 1fr; }
+    Lecture VerticalScroll { height: 1fr; background: $surface; }
     #aide { height: auto; padding: 0 1; }
     """
     BINDINGS = [
@@ -104,22 +130,32 @@ class Interface(App[None]):
         Binding("t", "lancer_tout", "Tout"),
         Binding("r", "reprendre", "Reprendre"),
         Binding("p", "pause", "Pause"),
+        Binding("b", "bilan", "Bilan"),
         Binding("q", "quit", "Quitter"),
         # Affichées dans le panneau du ticket bloqué, pas dans la barre du bas.
         Binding("i", "indice", "Indice", show=False),
         Binding("m", "modifier", "Modifier", show=False),
         Binding("c", "corrige", "Corrigé", show=False),
         Binding("o", "resume", "Résumé", show=False),
+        Binding("g", "claude", "Claude", show=False),
     ]
 
     def __init__(
-        self, dossier_tickets: Path, agent: Agent, controles: Controles, etat: Etat
+        self,
+        dossier_tickets: Path,
+        agent: Agent,
+        controles: Controles,
+        etat: Etat,
+        atelier: Atelier | None = None,
+        messages: list[str] | None = None,
     ) -> None:
         super().__init__()
         self._dossier = dossier_tickets
         self._agent = agent
         self._controles = controles
         self._etat = etat
+        self._atelier = atelier
+        self._messages = messages if messages is not None else []  # venus d'autres fils
         self._pause = threading.Event()
         self._en_marche = False
         self._quitter_ensuite = False
@@ -155,7 +191,7 @@ class Interface(App[None]):
         self._rafraichir()
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
-        if action in ("indice", "modifier", "corrige", "resume"):
+        if action in ("indice", "modifier", "corrige", "resume", "claude"):
             with suppress(NoMatches):  # fermeture en cours
                 return self._etat.statut(self._selection().numero) is Statut.BLOQUE
             return False
@@ -194,6 +230,8 @@ class Interface(App[None]):
                 statut.append(" ! signalé", "yellow")
         elif suivi.statut is Statut.BLOQUE:
             statut = Text("✖ bloqué", "red")
+        elif suivi.statut is Statut.A_VERIFIER:
+            statut = Text("? à vérifier", "magenta")
         elif suivi.statut is Statut.EN_COURS:
             statut = Text(f"▶ {suivi.etape}" if self._en_marche else "‖ interrompu", "yellow")
         elif manquantes:
@@ -212,6 +250,8 @@ class Interface(App[None]):
         if self._erreur is not None:
             self.notify(self._erreur, severity="error", timeout=15, markup=False)
             self._erreur = None
+        while self._messages:
+            self.notify(self._messages.pop(0), severity="warning", timeout=10, markup=False)
         if self._quitter_ensuite and not self._en_marche:
             self.exit()
             return
@@ -253,7 +293,9 @@ class Interface(App[None]):
         suivi = self._etat.suivi(ticket.numero)
         texte = Text()
         texte.append(f"{ticket.numero} : {ticket.titre}\n", "bold")
-        etapes = list(Etape)
+        etapes = [
+            x for x in Etape if x is not Etape.ARBITRAGE or suivi.etape is x or suivi.arbitre_passe
+        ]
         for rang, etape in enumerate(etapes):
             if suivi.statut is Statut.VALIDE or rang < etapes.index(suivi.etape):
                 style = "green"
@@ -325,6 +367,10 @@ class Interface(App[None]):
         except Exception as erreur:  # affichée ; l'étape interrompue sera reprise
             self._erreur = f"Arrêt inattendu : {type(erreur).__name__} : {erreur}"
         finally:
+            with suppress(OSError):
+                ecrire_bilan(self._tickets, self._etat)
+                self._etat.enregistrer()  # réveille la copie sur GitHub
+            self._messages.append("Lot arrêté : touche b pour le bilan")
             self._en_marche = False
 
     def _refuser(self, message: str) -> None:
@@ -436,6 +482,29 @@ class Interface(App[None]):
         chemin.parent.mkdir(parents=True, exist_ok=True)
         chemin.write_text(resume_pour_opus(ticket, self._etat), encoding="utf-8", newline="\n")
         self.notify(f"Résumé enregistré : {chemin.resolve()}", timeout=15, markup=False)
+
+    def action_bilan(self) -> None:
+        if not isinstance(self.screen, Lecture):
+            self.push_screen(Lecture(bilan(self._tickets, self._etat)))
+
+    def action_claude(self) -> None:
+        if not self._peut_debloquer():
+            return
+        ticket = self._selection()
+        if self._atelier is None:
+            self._refuser("Claude demande un vrai projet, pas un scénario")
+            return
+        try:
+            verifier_essai_claude(ticket, self._etat)
+            with self.suspend():  # rend le terminal à Claude Code, puis revient ici
+                lancer_claude(self._atelier.dossier(ticket), ticket, self._etat)
+            signales = self._atelier.prendre_signalements(ticket)
+        except SuspendNotSupported:
+            self._refuser("Ce terminal ne permet pas d'ouvrir Claude depuis l'interface")
+        except (Refus, OSError) as erreur:
+            self._refuser(str(erreur))
+        else:
+            self._debloquer(ticket, lambda: reprendre_apres_claude(ticket, self._etat, signales))
 
 
 def _liste(numeros: tuple[int, ...] | list[int]) -> str:

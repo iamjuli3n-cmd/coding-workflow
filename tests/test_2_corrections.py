@@ -31,13 +31,13 @@ def test_blocage_apres_trois_corrections_ratees(banc: Banc) -> None:
 
 
 def test_causes_melangees_partagent_le_compteur(banc: Banc) -> None:
-    rates = scenario((0, "controles"), (1, "relecture"), (2, "controles"), (3, "relecture"))
+    rates = scenario((0, "controles"), (1, "relecture"), (2, "controles"), (3, "controles"))
     assert banc.ticket(ticket(1), rates) is Statut.BLOQUE
     assert [e.etape for e in banc.etat().suivi(1).echecs] == [
         Etape.CONTROLES,
         Etape.RELECTURE,
         Etape.CONTROLES,
-        Etape.RELECTURE,
+        Etape.CONTROLES,
     ]
 
 
@@ -66,11 +66,12 @@ def test_controles_en_echec_gardent_la_session(banc: Banc) -> None:
     assert correction.remarques == ("cause 0",)
 
 
-def test_relecture_bloquante_ouvre_une_session_et_relit(banc: Banc) -> None:
+def test_relecture_prouvee_corrige_dans_la_meme_session(banc: Banc) -> None:
     banc.ticket(ticket(1), scenario((0, "relecture")))
     codage, relecture, correction, seconde_relecture = banc.demandes
-    assert len({d.session for d in banc.demandes}) == 4
-    assert correction.remarques == ("cause 0",)
+    assert correction.session == codage.session
+    assert len({d.session for d in banc.demandes}) == 3
+    assert "cause 0" in correction.remarques[0] and "test du relecteur" in correction.remarques[0]
     assert banc.etapes[-3:] == ["1 codage 1", "1 contrôles 1", "1 relecture 1"]
 
 

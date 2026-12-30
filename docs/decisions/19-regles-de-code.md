@@ -27,3 +27,9 @@ Un agent peut écrire du code qui passe les tests sans être de bonne qualité. 
 **O(n²)** veut dire que doubler les données multiplie le travail par quatre. Avec 100 lignes, personne ne le voit. Avec 20 000, le programme passe de l'instant à plusieurs secondes, voire minutes. Un test avec peu de données ne le montre pas, d'où l'objectif de vitesse.
 
 Source, lue en résumé : [Evaluating AGENTS.md](https://arxiv.org/html/2602.11988v1). Les fichiers de consignes n'ont pas amélioré la réussite et ont coûté plus de 20 % en plus. Les auteurs conseillent le strict minimum.
+
+## Codé le 2026-12-30
+
+`regles/python.md` et `regles/python-erreurs.md`, désignés dans `projet.toml`. Le premier est **à valider par toi**. Le second est vide. Le bilan propose les erreurs revenues au moins deux fois, et c'est toi qui les ajoutes.
+
+`ruff` vérifie en plus la complexité des fonctions (`C90`), les boucles inutiles (`PERF`) et les constructions maladroites (`C4`).

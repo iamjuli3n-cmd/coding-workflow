@@ -60,7 +60,7 @@ Un petit gestionnaire de dépenses déjà écrit, à modifier. Il sert à mesure
 | 4 | Réutiliser du code | Recopier le calcul des totaux est refusé |
 | 5 | Un algorithme précis et rapide | Une entrée écartée pour un compte peut servir à un autre |
 
-Les tickets 4 et 5 dépendent du 2. S'il échoue, les deux sont retenus.
+Les tickets 4 et 5 dépendent du 2, et le 4 dépend aussi du 1. S'il échoue, ceux qui en dépendent sont retenus.
 
 ```powershell
 uv run --system-certs python mini-repo/verifier_python.py difficile

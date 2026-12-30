@@ -7,13 +7,8 @@ Exécute des tickets dans l'ordre de leurs dépendances. Avec un vrai agent, Ope
 - **Fait** : l'orchestrateur, son interface, le mini-repo d'essai en Rust et en Python, et le branchement d'OpenCode. DeepSeek gratuit réussit les 5 tickets de l'examen Rust ([résultats](essais/RESULTATS.md)).
 - **Second examen**, plus difficile (`mini-repo/difficile/`) : prêt, pas encore passé.
 - **Schéma** : [`docs/architecture.html`](docs/architecture.html), à ouvrir dans un navigateur.
-- **À coder, dans cet ordre** (raisons dans les [décisions](docs/decisions/README.md)) :
-  1. passer les deux examens Python avec DeepSeek, pour avoir un point de comparaison ;
-  2. le bilan de fin de lot et la copie du suivi sur GitHub (06, 20) ;
-  3. une note à chaque boucle et l'essai de zéro (09) ;
-  4. le relecteur qui prouve par un test, puis l'arbitre (08) ;
-  5. les deux fichiers de règles (19) et le bouton Opus (18).
-- **Règle** : on repasse le second examen après chaque étape et on ne garde que ce qui aide.
+- **Codé, testé seulement avec un faux agent** : la note à chaque boucle et l'essai de zéro (09), le relecteur qui prouve par un test et l'arbitre (08), le bilan et la copie sur GitHub (06, 20), les règles de code (19), le bouton Claude (18).
+- **À faire** : passer les deux examens Python avec un vrai modèle, avec l'ancienne version (commit `3a03594`) puis la nouvelle, et ne garder que ce qui aide. Relire `regles/python.md`.
 - **Avec la tour**, à partir du 3 ou 4 janvier 2027 : Ubuntu en dual-boot (04), Qwen4 à la place de DeepSeek (étape 3 de la conception), Docker (05).
 
 ## Essayer l'interface
@@ -25,7 +20,7 @@ cd ~\Desktop\LABO\coding_workflow
 uv run --system-certs orchestrateur interface --tickets demo/tickets --scenario demo/echecs.toml
 ```
 
-Flèches : choisir un ticket. `t` : tout lancer. `p` : pause. `q` : quitter. Un ticket bloqué affiche ses propres touches.
+Flèches : choisir un ticket. `t` : tout lancer. `p` : pause. `q` : quitter. `b` : bilan. Un ticket bloqué affiche ses propres touches, dont `g` pour l'ouvrir dans Claude Code.
 
 ## Coder pour de vrai
 
@@ -38,6 +33,7 @@ uv run --system-certs orchestrateur interface --tickets mini-repo/python/tickets
 - Il faut OpenCode (l'application suffit).
 - Le modèle, les contrôles et les fichiers protégés se règlent dans `projet.toml`.
 - Le code validé arrive dans `.essais/examen-python/atelier/valide`, les journaux de l'agent dans `.essais/examen-python/agent`. `mini-repo/` n'est pas modifié.
+- Ajouter `--github nom/repo` pour copier le suivi en issues : une par ticket, plus une pour le bilan. Il faut `gh`, déjà connecté. Si le repo est public, les tickets le deviennent aussi.
 - **Sans conteneur** : les tests exécutent du code écrit par l'agent directement sur ton PC. À réserver à l'examen ([fiche 17](docs/decisions/17-brancher-opencode.md)).
 
 ## Sans interface
@@ -49,7 +45,7 @@ uv run --system-certs orchestrateur lancer --tickets demo/tickets --scenario dem
 - Autres scénarios : `demo/echecs.toml`, `demo/coupure.toml` (puis relancer avec `succes.toml`).
 - Choisir : `--ticket 1`, `--nombre 2` ou `--feature demo`. Sans option : tout ce qui est débloqué.
 - **Ctrl+C** met en pause à la fin de l'étape. Relancer la même commande pour reprendre.
-- L'état et les logs sont dans `.orchestrateur/` : supprimer ce dossier remet la démo à zéro.
+- L'état, les logs et `bilan.md` sont dans `.orchestrateur/` : supprimer ce dossier remet la démo à zéro.
 
 ## Code
 
@@ -58,10 +54,13 @@ uv run --system-certs orchestrateur lancer --tickets demo/tickets --scenario dem
 | `modele.py` | Vocabulaire et contrats de l'agent et des contrôles |
 | `lecture.py` | Lit les tickets, refuse les incomplets |
 | `lot.py` | Dépendances et choix du prochain ticket |
-| `boucle.py` | Codage, contrôles, relecture, corrections |
+| `boucle.py` | Codage, contrôles, relecture, arbitre, corrections |
 | `etat.py` | Enregistrement après chaque étape |
 | `interface.py` | L'interface : affiche et transmet, ne décide rien |
 | `deblocage.py` | Actions sur un ticket bloqué |
+| `bilan.py` | Le bilan de fin de lot |
+| `github.py` | Copie du suivi en issues |
+| `claude.py` | Ouvre Claude Code sur un ticket bloqué |
 | `faux.py` | Faux agent et faux contrôles |
 | `projet.py` | Lit `projet.toml` |
 | `atelier.py` | Dossier Git par ticket, vrais contrôles, code validé |

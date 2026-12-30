@@ -81,6 +81,14 @@ def chantier(tmp_path: Path) -> Chantier:
         "for t in sorted(Path('tests').glob('*.py')): runpy.run_path(str(t))\n",
         encoding="utf-8",
     )
+    lanceur = tmp_path / "lanceur.py"  # comme pytest : 1 si le test échoue, 2 s'il est illisible
+    lanceur.write_text(
+        "import sys, traceback\nsys.path.insert(0, '.')\n"
+        "try: code = compile(open('essai_relecteur.py').read(), 'essai', 'exec')\n"
+        "except SyntaxError: sys.exit(2)\n"
+        "try: exec(code)\nexcept Exception: traceback.print_exc(); sys.exit(1)\n",
+        encoding="utf-8",
+    )
     projet = Projet(
         depot=depot,
         tests=str(acceptation / "ticket_{numero}.py"),
@@ -88,6 +96,8 @@ def chantier(tmp_path: Path) -> Chantier:
         modele="essai/modele",
         controles=(f'"{PYTHON}" "{verifier.as_posix()}"',),
         proteges=("reglages.txt",),
+        test_relecteur="essai_relecteur.py",
+        commande_test_relecteur=f'"{PYTHON}" -B "{lanceur.as_posix()}"',
         opencode=(sys.executable, str(Path(__file__).parent / "faux_opencode.py"), str(tmp_path)),
     )
     return Chantier(tmp_path, projet)
@@ -117,13 +127,67 @@ def test_correction_dans_la_meme_session(chantier: Chantier) -> None:
     ]
 
 
-def test_relecture_bloquante_repart_dans_une_session_neuve(chantier: Chantier) -> None:
+def bloquant(test: str) -> str:
+    texte = f"CRITÈRE : c\nPROBLÈME : le nom manque\n```python\n{test}\n```\nVERDICT : BLOQUANT"
+    return f"dire({texte!r})"
+
+
+def test_relecteur_prouve_puis_correction(chantier: Chantier) -> None:
     juste = ecrire("commun.py", "valeur_1 = 1\n")
-    bloquant = "dire('- le nom manque, commun.py\\n\\nVERDICT : BLOQUANT')"
-    assert chantier.lancer(1, juste, bloquant, "pass", CONFORME) is Statut.VALIDE
+    complet = ecrire("commun.py", "valeur_1 = 1\nnom = 'x'\n")
+    avis = bloquant("import commun\ncommun.nom")
+    assert chantier.lancer(1, juste, avis, complet, CONFORME) is Statut.VALIDE
     correction = chantier.appels()[2]
-    assert "--session" not in correction
-    assert "- le nom manque, commun.py" in correction[-1]
+    assert correction[correction.index("--session") + 1] == "ses_0"
+    assert "le nom manque" in correction[-1] and "AttributeError" in correction[-1]
+    assert not (chantier.racine / "atelier" / "valide" / "essai_relecteur.py").exists()
+    assert not (chantier.dossier(1) / "essai_relecteur.py").exists()
+
+
+@pytest.mark.parametrize("test", ["import commun", "pas du python ("])
+def test_relecteur_sans_vraie_preuve(chantier: Chantier, test: str) -> None:
+    """Un test qui passe, ou qui ne se lance pas, ne prouve rien."""
+    juste = ecrire("commun.py", "valeur_1 = 1\n")
+    assert chantier.lancer(1, juste, bloquant(test)) is Statut.VALIDE
+    assert "non prouvée" in chantier.etat().suivi(1).signalements[0]
+
+
+@pytest.mark.parametrize("tort", ["TEST FAUX", "CODE FAUX"])
+def test_arbitre(chantier: Chantier, tort: str) -> None:
+    juste = ecrire("commun.py", "valeur_1 = 1\n")
+    complet = ecrire("commun.py", "valeur_1 = 1\nnom = 'x'\n")
+    avis = bloquant("import commun\ncommun.nom")
+    assert chantier.lancer(1, juste, avis, "pass") is Statut.A_VERIFIER
+    decision = f"dire('Le ticket dit ceci.\\nVERDICT : {tort}')"
+    suite = (complet,) if tort == "CODE FAUX" else ()
+    assert chantier.lancer(1, decision, *suite) is Statut.VALIDE
+    arbitrage = chantier.appels()[0]
+    assert "commun.nom" in arbitrage[-1] and "--session" not in arbitrage
+    if suite:
+        assert "Le ticket dit ceci." in chantier.appels()[1][-1]
+    else:
+        assert "Le ticket dit ceci." in chantier.etat().suivi(1).signalements[0]
+
+
+def test_essai_de_zero(chantier: Chantier, tmp_path: Path) -> None:
+    for nom, contenu in (("regles", "Bases.\n"), ("erreurs", "Intro\n- Pas de doublon\n")):
+        (tmp_path / f"{nom}.md").write_text(contenu, encoding="utf-8")
+    chantier.projet = replace(
+        chantier.projet,
+        regles=(tmp_path / "regles.md",),
+        regles_erreurs=(tmp_path / "erreurs.md",),
+    )
+    faux = ecrire("commun.py", "valeur_1 = 9\n") + ";" + ecrire("reste.py", "")
+    propre = "assert not Path('reste.py').exists();" + ecrire("commun.py", "valeur_1 = 1\n")
+    resume = "dire('Évite la piste A.')"
+    assert chantier.lancer(1, faux, "pass", resume, propre, CONFORME) is Statut.VALIDE
+    premier, correction, demande, de_zero, _ = chantier.appels()
+    assert "Bases." in premier[-1] and "Pas de doublon" not in premier[-1]
+    assert "Pas de doublon" in correction[-1] and "Intro" not in correction[-1]
+    assert demande[demande.index("--session") + 1] == "ses_0"
+    assert "--session" not in de_zero
+    assert "Évite la piste A." in de_zero[-1] and "Échec 2" in de_zero[-1]
+    assert "Bases." in de_zero[-1]
 
 
 def test_le_relecteur_voit_les_changements_et_le_ticket(chantier: Chantier) -> None:
@@ -189,7 +253,7 @@ def test_agent_trop_long_arrete(chantier: Chantier) -> None:
 
 def test_conflit_rendu_a_l_agent(chantier: Chantier) -> None:
     faux = ecrire("commun.py", "valeur_2 = 0\n")
-    assert chantier.lancer(2, *[faux] * 4) is Statut.BLOQUE
+    assert chantier.lancer(2, *[faux] * 5) is Statut.BLOQUE
     assert chantier.lancer(1, ecrire("commun.py", "valeur_1 = 1\n"), CONFORME) is Statut.VALIDE
     reprendre_aux_controles(ticket(2), chantier.etat())
     resolu = ecrire("commun.py", "valeur_1 = 1\nvaleur_2 = 2\n")
@@ -199,7 +263,7 @@ def test_conflit_rendu_a_l_agent(chantier: Chantier) -> None:
 
 
 def test_correction_faite_par_l_utilisateur(chantier: Chantier) -> None:
-    assert chantier.lancer(1, *["pass"] * 4) is Statut.BLOQUE
+    assert chantier.lancer(1, *["pass"] * 5) is Statut.BLOQUE
     (chantier.dossier(1) / "commun.py").write_text("valeur_1 = 1\n", encoding="utf-8")
     reprendre_aux_controles(ticket(1), chantier.etat())
     assert chantier.lancer(1, CONFORME) is Statut.VALIDE

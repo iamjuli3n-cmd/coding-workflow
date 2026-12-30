@@ -34,3 +34,9 @@ Un ticket a quatre chances : un essai, une correction, un essai de zéro, une co
 **Une note à chaque boucle** : le test raté, le résultat attendu, le résultat obtenu. À l'essai de zéro, elle résume aussi les échecs précédents et la piste à éviter. L'agent doit la respecter, mais elle complète le ticket sans le remplacer : si elle contredit le ticket, le ticket gagne.
 
 Source, lue en résumé : [When Does Feedback Help?](https://arxiv.org/abs/2612.02313) À budget égal, plusieurs essais indépendants battent les corrections successives sur les problèmes difficiles.
+
+## Codé le 2026-12-30
+
+L'essai de zéro arrive après deux échecs, si le second vient des contrôles. Quand il vient du relecteur, le code passe déjà tous les tests d'acceptation : on le corrige, on ne le jette pas.
+
+Avant l'essai de zéro, l'ancienne session écrit en cinq lignes ce qu'elle a tenté et la piste à éviter. L'ancienne version, avec trois corrections à la suite, est dans le commit `3a03594`. Elle sert de point de comparaison.

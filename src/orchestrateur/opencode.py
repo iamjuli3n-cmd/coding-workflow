@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import threading
+from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -37,17 +38,58 @@ les autres fichiers du projet. Les tests et le lint passent déjà : ne les refa
 
 Les tests d'acceptation du ticket sont fournis par l'orchestrateur, pas par le développeur.
 
-Seul un critère du ticket non respecté est bloquant. Un avis de style ne l'est jamais.
+Cherche seulement un critère du ticket qui n'est pas respecté. Un avis de style n'en est pas un.
+Du code correct est le cas le plus fréquent : dans ce cas, dis-le.
 
 Termine par une de ces deux lignes, seule :
 VERDICT : CONFORME
 VERDICT : BLOQUANT
-
-Si c'est bloquant, écris juste avant une ligne par problème, commençant par « - », avec le
-critère du ticket et le fichier concerné.
 """
 
-_VERDICT = re.compile(r"^\W*VERDICT\s*:\s*(CONFORME|BLOQUANT)\b", re.MULTILINE)
+PROUVER = """
+Si c'est bloquant, choisis le problème le plus grave et prouve-le. Écris avant le verdict :
+
+CRITÈRE : la phrase du ticket, recopiée
+PROBLÈME : ce que le code fait à la place, et dans quel fichier
+puis un seul bloc de code avec un fichier de test complet, imports compris, qui échoue avec ce
+code et réussirait avec un code conforme. L'orchestrateur le lancera. Sans test qui échoue, ta
+remarque ne bloque rien.
+"""
+
+ARBITRER = f"""\
+Deux développeurs ne sont pas d'accord. L'un a réalisé le ticket TICKET.md, voir {DIFF}. Tous les
+tests d'acceptation passent. L'autre affirme qu'un critère n'est pas respecté, avec un test qui
+échoue. Tranche à partir du ticket seul : le test demande-t-il vraiment ce que dit le ticket ?
+
+Explique ta décision en quelques phrases, en citant le ticket. Si le code est faux, dis au
+développeur ce qui ne va pas et où regarder.
+
+Termine par une de ces deux lignes, seule :
+VERDICT : TEST FAUX
+VERDICT : CODE FAUX
+
+Voici le désaccord :
+"""
+
+RESUMER = """\
+Ton essai s'arrête ici, un autre développeur va repartir de zéro. N'utilise aucun outil. En cinq
+lignes au plus et sans code, dis-lui quelle approche tu as suivie, pourquoi elle a échoué et quelle
+piste éviter.
+"""
+
+NOTE = """
+## Note sur les essais précédents
+
+Tu dois tenir compte de cette note. Elle complète le ticket sans le remplacer : si elle le
+contredit, c'est le ticket qui a raison.
+
+"""
+
+_CONSIGNE_MAX = 24_000
+_VERDICT = re.compile(
+    r"^[^\w\n]*VERDICT\s*:\s*(CONFORME|BLOQUANT|TEST FAUX|CODE FAUX)\b.*$", re.MULTILINE
+)
+_BLOC_DE_CODE = re.compile(r"^```\w*\n(.*?)^```", re.MULTILINE | re.DOTALL)
 
 
 class AgentOpenCode:
@@ -59,26 +101,41 @@ class AgentOpenCode:
 
     def executer(self, demande: Demande) -> Resultat:
         ticket = demande.ticket
-        premier = demande.etape is Etape.CODAGE and demande.tentative == 0
-        dossier = self._atelier.preparer(ticket, premier)
-        (dossier / REGLAGES).write_text(self._reglages(), encoding="utf-8", newline="\n")
+        codage = demande.etape is Etape.CODAGE
+        resume = self._resumer(demande) if codage and demande.de_zero else ""
+        de_zero = codage and (demande.tentative == 0 or demande.de_zero)
+        dossier = self._atelier.preparer(ticket, de_zero)
+        self._ecrire_reglages(dossier)
         self._atelier.ecrire_changements(ticket)
         if demande.etape is Etape.RELECTURE:
             return self._relire(demande, dossier)
-        return self._coder(demande, dossier)
+        if demande.etape is Etape.ARBITRAGE:
+            return self._arbitrer(demande, dossier)
+        return self._coder(demande, dossier, resume)
 
-    def _coder(self, demande: Demande, dossier: Path) -> Resultat:
-        remarques = "\n".join(demande.remarques)
+    def _resumer(self, demande: Demande) -> str:
+        """Demande à la session qui a échoué ce que la suivante doit savoir."""
+        dossier = self._atelier.dossier(demande.ticket)
+        if not self._session(demande.ancienne_session or "") or not dossier.exists():
+            return ""
+        self._ecrire_reglages(dossier)
+        ancienne = replace(demande, session=demande.ancienne_session or "")
+        return self._demander(ancienne, dossier, "codeur", RESUMER) or ""
+
+    def _coder(self, demande: Demande, dossier: Path, resume: str) -> Resultat:
+        note = "\n\n".join(demande.remarques)
+        if resume:
+            note += f"\n\nCe qu'en dit le développeur précédent :\n{resume.strip()}"
+        if note:
+            note = NOTE + note + _lire_erreurs_frequentes(self._projet.regles_erreurs)
         if self._session(demande.session):
-            consigne = f"Le travail est refusé. Corrige, puis relance les commandes.\n\n{remarques}"
+            consigne = f"Le travail est refusé. Corrige, puis relance les commandes.\n{note}"
         else:
             commandes = "\n".join(f"- {x}" for x in self._projet.controles)
-            consigne = f"{CODER}\n{commandes}\n"
-            if remarques:
-                consigne += (
-                    f"\nLe ticket est déjà codé en partie, voir {DIFF}. Pars de ce code et "
-                    f"corrige ces problèmes :\n\n{remarques}\n"
-                )
+            regles = "".join(f"\n{_lire_regles(x)}\n" for x in self._projet.regles)
+            consigne = f"{CODER}\n{commandes}\n{regles}{note}"
+            if note and not demande.de_zero:
+                consigne += f"\n\nLe ticket est déjà codé en partie, voir {DIFF}. Pars de ce code."
         texte = self._demander(demande, dossier, "codeur", consigne)
         signalements = self._atelier.prendre_signalements(demande.ticket)
         if texte is None:
@@ -87,22 +144,46 @@ class AgentOpenCode:
         return Resultat(Verdict.OK, (), signalements)
 
     def _relire(self, demande: Demande, dossier: Path) -> Resultat:
-        texte = self._demander(demande, dossier, "relecteur", RELIRE)
+        consigne = RELIRE + (PROUVER if self._projet.test_relecteur else "")
+        verdict, avis = self._juger(demande, dossier, consigne)
+        if verdict is None:
+            doute = "Relecture sans verdict : le ticket passe ses tests, mais n'a pas été relu"
+            return Resultat(Verdict.OK, (), (doute,))
+        if verdict != "BLOQUANT":
+            return Resultat(Verdict.OK)
+        blocs = _BLOC_DE_CODE.findall(avis)
+        remarque = _BLOC_DE_CODE.sub("", avis).strip()
+        return Resultat(Verdict.ECHEC, (remarque,), test=blocs[-1] if blocs else "")
+
+    def _arbitrer(self, demande: Demande, dossier: Path) -> Resultat:
+        desaccord = "\n\n".join(demande.remarques)
+        verdict, avis = self._juger(demande, dossier, f"{ARBITRER}\n{desaccord}")
+        if verdict == "CODE FAUX":
+            return Resultat(Verdict.ECHEC, (f"L'arbitre donne tort au code :\n{avis}",))
+        if verdict is None:
+            doute = f"À vérifier toi-même, l'arbitre n'a pas tranché :\n{desaccord}"
+            return Resultat(Verdict.OK, (), (doute,))
+        return Resultat(Verdict.OK, (), (f"L'arbitre a écarté le test du relecteur :\n{avis}",))
+
+    def _juger(self, demande: Demande, dossier: Path, consigne: str) -> tuple[str | None, str]:
+        """Le verdict, et l'explication qui le précède. None si aucun n'est rendu."""
+        texte = self._demander(demande, dossier, "relecteur", consigne)
         if texte is not None and not _VERDICT.search(texte):
             rappel = "Il manque ton verdict. Écris-le maintenant, dans le format demandé."
-            texte = self._demander(demande, dossier, "relecteur", rappel)
+            suite = self._demander(demande, dossier, "relecteur", rappel)
+            texte = f"{texte}\n{suite or ''}"
         verdicts = _VERDICT.findall(texte or "")
-        if not verdicts:
-            raise Panne(f"Ticket {demande.ticket.numero} : le relecteur n'a pas rendu de verdict")
-        if verdicts[-1] == "CONFORME":
-            self._atelier.integrer(demande.ticket)
-            return Resultat(Verdict.OK)
-        lignes = [x.strip() for x in (texte or "").splitlines()]
-        remarques = tuple(x for x in lignes if x.startswith("- "))
-        return Resultat(Verdict.ECHEC, remarques or (texte or "",))
+        avis = _VERDICT.sub("", texte or "").strip()
+        return (verdicts[-1] if verdicts else None), avis
+
+    def _ecrire_reglages(self, dossier: Path) -> None:
+        (dossier / REGLAGES).write_text(self._reglages(), encoding="utf-8", newline="\n")
 
     def _demander(self, demande: Demande, dossier: Path, role: str, consigne: str) -> str | None:
         """Ce que l'agent a écrit, ou None s'il a dépassé le temps permis."""
+        if len(consigne) > _CONSIGNE_MAX:  # Windows refuse une ligne de commande trop longue
+            moitie = _CONSIGNE_MAX // 2
+            consigne = f"{consigne[:moitie]}\n(…)\n{consigne[-moitie:]}"
         commande = [
             *(*self._commande, "run", "--format", "json"),
             *("--model", self._projet.modele, "--agent", role),
@@ -216,6 +297,19 @@ class AgentOpenCode:
             sessions[nom] = identifiant
             texte = json.dumps(sessions, indent=2)
             (self._journaux / "sessions.json").write_text(texte, encoding="utf-8")
+
+
+def _lire_regles(chemin: Path) -> str:
+    try:
+        return chemin.read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeDecodeError) as erreur:
+        raise Refus(f"Règles illisibles : {erreur}") from erreur
+
+
+def _lire_erreurs_frequentes(chemins: tuple[Path, ...]) -> str:
+    lignes = [x for chemin in chemins for x in _lire_regles(chemin).splitlines()]
+    erreurs = [x for x in lignes if x.startswith("- ")]
+    return "\n\nErreurs fréquentes à éviter :\n" + "\n".join(erreurs) if erreurs else ""
 
 
 def _lire(ligne: str) -> dict[str, Any]:

@@ -38,7 +38,9 @@ def lancer(dossier: Path, scenario: str, *options: str) -> subprocess.CompletedP
 
 def test_un_ticket_valide(dossier: Path) -> None:
     fini = lancer(dossier, "", "--ticket", "1")
-    assert (fini.returncode, fini.stdout.strip()) == (0, "Ticket 1 : validé")
+    assert fini.returncode == 0
+    assert fini.stdout.splitlines()[0] == "Ticket 1 : validé"
+    assert "1 validés sur" in (dossier / ".orchestrateur" / "bilan.md").read_text(encoding="utf-8")
 
 
 def test_ticket_incomplet(dossier: Path) -> None:

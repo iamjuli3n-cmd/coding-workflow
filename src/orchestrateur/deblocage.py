@@ -6,6 +6,7 @@ from orchestrateur.etat import Etat, Suivi
 from orchestrateur.modele import Etape, Refus, Statut, Ticket
 
 LIGNES_MAX = 60
+ESSAIS_CLAUDE_MAX = 2
 _ECHECS_MAX = 12
 _LARGEUR_MAX = 300
 
@@ -25,6 +26,20 @@ def relancer(ticket: Ticket, etat: Etat, indice: str | None) -> None:
 def reprendre_aux_controles(ticket: Ticket, etat: Etat) -> None:
     """L'utilisateur a corrigé lui-même : contrôles et relecture, sans codage."""
     _repartir(ticket, etat, _suivi_bloque(ticket, etat), Etape.CONTROLES, ())
+
+
+def verifier_essai_claude(ticket: Ticket, etat: Etat) -> None:
+    if _suivi_bloque(ticket, etat).essais_claude >= ESSAIS_CLAUDE_MAX:
+        raise Refus(f"Claude a déjà fait ses {ESSAIS_CLAUDE_MAX} essais sur ce ticket")
+
+
+def reprendre_apres_claude(ticket: Ticket, etat: Etat, signalements: tuple[str, ...] = ()) -> None:
+    """Claude a travaillé dans le dossier : mêmes contrôles, même relecture."""
+    verifier_essai_claude(ticket, etat)
+    suivi = _suivi_bloque(ticket, etat)
+    suivi.signalements += signalements
+    suivi.evenements += tuple(f"Signalement de Claude\n{x}" for x in signalements)
+    _repartir(ticket, etat, suivi, Etape.CONTROLES, (), suivi.essais_claude + 1)
 
 
 def resume_pour_opus(ticket: Ticket, etat: Etat) -> str:
@@ -64,8 +79,14 @@ def _suivi_bloque(ticket: Ticket, etat: Etat) -> Suivi:
 
 
 def _repartir(
-    ticket: Ticket, etat: Etat, suivi: Suivi, etape: Etape, remarques: tuple[str, ...]
+    ticket: Ticket,
+    etat: Etat,
+    suivi: Suivi,
+    etape: Etape,
+    remarques: tuple[str, ...],
+    essais_claude: int = 0,
 ) -> None:
+    acteur = "Claude" if essais_claude else "l'utilisateur"
     nouveau = replace(
         suivi,
         statut=Statut.A_FAIRE,
@@ -75,9 +96,16 @@ def _repartir(
         session_codeur=None,
         remarques=remarques,
         motif_blocage="",
+        de_zero=False,
+        zero_fait=False,
+        ancienne_session=None,
+        test_relecteur="",
+        arbitre_passe=False,
+        essais_claude=essais_claude,
+        evenements=(*suivi.evenements, f"Repris par {acteur}, étape {etape}"),
     )
     etat.remplacer(ticket.numero, nouveau)
-    etat.noter(ticket.numero, f"débloqué par l'utilisateur, repart de : {etape}")
+    etat.noter(ticket.numero, f"débloqué par {acteur}, repart de : {etape}")
 
 
 def _court(texte: str) -> str:

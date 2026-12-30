@@ -65,19 +65,46 @@ def verifier_choix(tickets: Sequence[Ticket], etat: Etat, choix: Choix) -> None:
 def prochain_ticket(
     tickets: Sequence[Ticket], etat: Etat, choix: Choix, deja_lances: Set[int]
 ) -> Ticket | None:
-    if choix.nombre is not None and len(deja_lances) >= choix.nombre:
-        return None
+    complet = choix.nombre is not None and len(deja_lances) >= choix.nombre
     candidats = [
         t
         for t in tickets
         if choix.retient(t)
-        and t.numero not in deja_lances
-        and etat.statut(t.numero) in (Statut.A_FAIRE, Statut.EN_COURS)
+        and (
+            # L'arbitre revient sur un ticket déjà lancé dans ce lot.
+            etat.statut(t.numero) is Statut.A_VERIFIER
+            and (not complet or t.numero in deja_lances)
+            or (
+                etat.statut(t.numero) in (Statut.A_FAIRE, Statut.EN_COURS)
+                and not complet
+                and t.numero not in deja_lances
+            )
+        )
         and not dependances_manquantes(t, etat)
     ]
-    # Un ticket interrompu passe d'abord, puis le plus petit numéro.
-    return min(
-        candidats,
-        key=lambda t: (etat.statut(t.numero) is not Statut.EN_COURS, t.numero),
-        default=None,
-    )
+
+    def priorite(ticket: Ticket) -> tuple[int, int]:
+        statut = etat.statut(ticket.numero)
+        if statut is Statut.EN_COURS:
+            return 0, ticket.numero  # interrompu : on le finit d'abord
+        if statut is Statut.A_VERIFIER:
+            # L'arbitre passe à la fin du lot, sauf si d'autres tickets attendent celui-ci.
+            attendu = any(choix.retient(t) for t in tickets_en_attente(ticket, tickets, etat))
+            return 1 if attendu else 3, ticket.numero
+        return 2, ticket.numero
+
+    return min(candidats, key=priorite, default=None)
+
+
+def tickets_en_attente(ticket: Ticket, tickets: Sequence[Ticket], etat: Etat) -> list[Ticket]:
+    """Les tickets non validés qui dépendent de celui-ci, directement ou non."""
+    touches = {ticket.numero}
+    while nouveaux := {
+        t.numero for t in tickets if t.numero not in touches and touches & set(t.dependances)
+    }:
+        touches |= nouveaux
+    return [
+        t
+        for t in tickets
+        if t.numero in touches - {ticket.numero} and etat.statut(t.numero) is not Statut.VALIDE
+    ]

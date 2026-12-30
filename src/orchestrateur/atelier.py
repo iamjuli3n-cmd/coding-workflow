@@ -11,17 +11,19 @@ import subprocess
 from pathlib import Path
 
 from orchestrateur.lecture import ecrire_ticket
-from orchestrateur.modele import Refus, Resultat, Ticket, Verdict
+from orchestrateur.modele import Essai, Refus, Resultat, Ticket, Verdict
 from orchestrateur.projet import Projet
 
 TICKET = "TICKET.md"
 SIGNALEMENT = "SIGNALEMENT.md"
 DIFF = "CHANGEMENTS.diff"
 REGLAGES = "opencode.jsonc"
-_A_PART = (TICKET, SIGNALEMENT, DIFF, REGLAGES)  # jamais dans le code du projet
+POUR_CLAUDE = "POUR_CLAUDE.md"
+_A_PART = (TICKET, SIGNALEMENT, DIFF, REGLAGES, POUR_CLAUDE)  # jamais dans le code du projet
 _IGNORES = shutil.ignore_patterns(".git", "target", ".venv", "node_modules", "__pycache__")
 _LIGNES_MAX = 60
 _DELAI_CONTROLE = 300  # secondes
+_TROP_LONG = 124
 
 # Ctrl+C demande une pause à l'orchestrateur : il ne doit pas tuer l'étape en cours.
 # Et aucune étape ne doit ouvrir de fenêtre noire sous Windows.
@@ -39,11 +41,11 @@ class Atelier:
     def dossier(self, ticket: Ticket) -> Path:
         return self._racine / f"ticket-{ticket.numero}"
 
-    def preparer(self, ticket: Ticket, premier_essai: bool) -> Path:
-        """Le dossier où l'agent code. Au premier essai, il repart du code validé."""
+    def preparer(self, ticket: Ticket, de_zero: bool) -> Path:
+        """Le dossier où l'agent code. `de_zero` : il repart du code validé."""
         self._creer_depot()
         dossier, branche = self.dossier(ticket), f"ticket-{ticket.numero}"
-        if premier_essai and dossier.exists():
+        if de_zero and dossier.exists():
             self._git(self._valide, "worktree", "remove", "--force", str(dossier))
         if not dossier.exists():
             self._git(self._valide, "worktree", "prune")
@@ -81,10 +83,24 @@ class Atelier:
         if touches := self._retablir_proteges(ticket):
             return _echec(f"Fichiers interdits modifiés, et rétablis : {', '.join(touches)}")
         for commande in self._projet.controles:
-            if (sortie := _lancer(commande, dossier)) is not None:
+            code, sortie = _lancer(commande, dossier)
+            if code:
                 return _echec(f"{commande}\n{sortie}")
         self._enregistrer(dossier, f"Ticket {ticket.numero}, tentative {tentative}, contrôlé")
         return Resultat(Verdict.OK)
+
+    def essayer(self, ticket: Ticket, tentative: int, test: str) -> Essai:
+        """Lance le test proposé par le relecteur, sans le laisser dans le code."""
+        if not self._projet.test_relecteur:
+            return Essai(False)
+        fichier = self.dossier(ticket) / self._projet.test_relecteur
+        fichier.parent.mkdir(parents=True, exist_ok=True)
+        fichier.write_text(test, encoding="utf-8", newline="\n")
+        try:
+            code, sortie = _lancer(self._projet.commande_test_relecteur, self.dossier(ticket))
+        finally:
+            fichier.unlink(missing_ok=True)
+        return Essai(code == 1, sortie)
 
     def integrer(self, ticket: Ticket) -> None:
         """Ajoute le ticket au code validé, en un seul commit."""
@@ -101,6 +117,7 @@ class Atelier:
 
     def _creer_depot(self) -> None:
         if (self._racine / "pret").exists():
+            self._exclure()
             return
         if (self._projet.depot / REGLAGES).exists():
             raise Refus(f"Le projet contient déjà un fichier {REGLAGES}")
@@ -116,11 +133,15 @@ class Atelier:
             ("commit.gpgsign", "false"),
         ):
             self._git(self._valide, "config", cle, valeur)
-        exclus = self._valide / ".git" / "info" / "exclude"
-        exclus.parent.mkdir(exist_ok=True)
-        exclus.write_text("".join(f"/{nom}\n" for nom in _A_PART), encoding="utf-8")
+        self._exclure()
         self._enregistrer(self._valide, "Code de départ")
         (self._racine / "pret").touch()
+
+    def _exclure(self) -> None:
+        exclus = self._valide / ".git" / "info" / "exclude"
+        exclus.parent.mkdir(exist_ok=True)
+        noms = filter(None, (*_A_PART, self._projet.test_relecteur))
+        exclus.write_text("".join(f"/{nom}\n" for nom in noms), encoding="utf-8")
 
     def _enregistrer(self, dossier: Path, message: str) -> None:
         self._git(dossier, "add", "-A")
@@ -204,8 +225,8 @@ def _executer(commande: list[str], dossier: Path) -> subprocess.CompletedProcess
     )
 
 
-def _lancer(commande: str, dossier: Path) -> str | None:
-    """None si la commande réussit, sinon la fin de ce qu'elle a affiché."""
+def _lancer(commande: str, dossier: Path) -> tuple[int, str]:
+    """Le code de sortie, 0 si tout va bien, et la fin de ce qui a été affiché."""
     try:
         processus = subprocess.Popen(
             shlex.split(commande),
@@ -223,11 +244,9 @@ def _lancer(commande: str, dossier: Path) -> str | None:
         sortie, _ = processus.communicate(timeout=_DELAI_CONTROLE)
     except subprocess.TimeoutExpired:
         arreter(processus)
-        return f"Arrêté après {_DELAI_CONTROLE} secondes"
-    if processus.returncode == 0:
-        return None
+        return _TROP_LONG, f"Arrêté après {_DELAI_CONTROLE} secondes"
     lignes = [x.rstrip() for x in sortie.splitlines() if x.strip()]
-    return "\n".join(lignes[-_LIGNES_MAX:])
+    return processus.returncode, "\n".join(lignes[-_LIGNES_MAX:])
 
 
 def arreter(processus: subprocess.Popen[str]) -> None:

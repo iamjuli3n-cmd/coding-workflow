@@ -30,3 +30,10 @@ La façon d'ouvrir Claude Code avec un résumé depuis l'interface, et les règl
 ## Mini-cours
 
 Passer d'un petit modèle à un plus fort seulement en cas d'échec s'appelle une **escalade**. Le petit modèle fait presque tout, et le modèle cher ne sert que là où il change quelque chose.
+
+## Codé le 2026-12-30
+
+Touche `g` sur un ticket bloqué. L'interface laisse la place à Claude Code, dans le même terminal. Tu fermes Claude avec `/exit`, et l'interface revient et lance les contrôles.
+
+- Donner un indice ou corriger toi-même remet le compteur d'essais de Claude à zéro.
+- **Abonnement** : les [règles](https://code.claude.com/docs/en/legal-and-compliance) interdisent de récupérer la clé de connexion ou de modifier Claude Code. Ici, on ouvre le programme officiel et c'est toi qui l'utilises. Elles ne parlent pas exactement de ce cas : c'est mon interprétation.

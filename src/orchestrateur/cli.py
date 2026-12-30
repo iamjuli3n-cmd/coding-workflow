@@ -14,9 +14,11 @@ from pathlib import Path
 from typing import NoReturn
 
 from orchestrateur.atelier import Atelier
+from orchestrateur.bilan import ecrire_bilan
 from orchestrateur.boucle import executer_lot, rapport_blocage
 from orchestrateur.etat import Etat, EtatIllisible
 from orchestrateur.faux import FauxAgent, FauxControles, lire_scenario
+from orchestrateur.github import Miroir
 from orchestrateur.lecture import lire_dossier
 from orchestrateur.lot import Choix
 from orchestrateur.modele import Agent, Controles, Refus, Statut
@@ -58,6 +60,7 @@ def _analyseur() -> argparse.ArgumentParser:
             default=Path(".orchestrateur"),
             help="dossier de l'état et des logs",
         )
+        commande.add_argument("--github", metavar="NOM/REPO", help="copier le suivi en issues")
     return analyseur
 
 
@@ -84,6 +87,7 @@ def _lancer(options: argparse.Namespace) -> int:
         print(f"  [{numero}] {message}", file=sys.stderr, flush=True)
 
     etat = Etat(options.etat, afficher)
+    miroir = _ouvrir_miroir(options, etat, lambda x: print(f"  {x}", file=sys.stderr, flush=True))
     pause = threading.Event()
 
     def demander_pause(*_: object) -> None:
@@ -95,6 +99,9 @@ def _lancer(options: argparse.Namespace) -> int:
         executer_lot(tickets, choix, agent, controles, etat, pause)
     finally:
         signal.signal(signal.SIGINT, ancien)
+        chemin_bilan = ecrire_bilan(tickets, etat)
+        if miroir is not None:
+            miroir.fermer()
 
     concernes = [
         t for t in tickets if (t.numero in lances if choix.nombre is not None else choix.retient(t))
@@ -106,6 +113,7 @@ def _lancer(options: argparse.Namespace) -> int:
     bloques = [t for t in concernes if etat.statut(t.numero) is Statut.BLOQUE]
     for ticket in bloques:
         print(f"\n{rapport_blocage(ticket, etat)}")
+    print(f"\nBilan : {chemin_bilan}")
     if pause.is_set():
         print("En pause : relancer la même commande pour reprendre")
         return 130
@@ -116,8 +124,27 @@ def _ouvrir_interface(options: argparse.Namespace) -> int:
     from orchestrateur.interface import Interface  # Textual est inutile pour `lancer`
 
     agent, controles = _choisir_agent(options, _tuer_l_interface)
-    Interface(options.tickets, agent, controles, Etat(options.etat)).run()
+    etat = Etat(options.etat)
+    messages: list[str] = []
+    miroir = _ouvrir_miroir(options, etat, messages.append)
+    atelier = controles if isinstance(controles, Atelier) else None
+    Interface(options.tickets, agent, controles, etat, atelier, messages).run()
+    if miroir is not None:
+        print("Dernières mises à jour sur GitHub…")
+        miroir.fermer()
+    for message in messages:
+        print(message, file=sys.stderr)
     return 0
+
+
+def _ouvrir_miroir(
+    options: argparse.Namespace, etat: Etat, prevenir: Callable[[str], None]
+) -> Miroir | None:
+    if options.github is None:
+        return None
+    miroir = Miroir(options.github, options.tickets, etat, prevenir)
+    miroir.demarrer()
+    return miroir
 
 
 def _tuer_l_interface() -> NoReturn:

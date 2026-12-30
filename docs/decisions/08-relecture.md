@@ -48,3 +48,12 @@ Source : [Harness design for long-running apps](https://www.anthropic.com/engine
 L'arbitre ne touche jamais aux tests d'acceptation. Sa décision figure dans le bilan.
 
 Source, lue en résumé : [Are LLMs Reliable Code Reviewers?](https://arxiv.org/abs/2603.00539) Les modèles refusent souvent du code correct, et une consigne plus détaillée aggrave le problème.
+
+## Codé le 2026-12-30
+
+- Le test du relecteur est lancé, puis effacé. Il n'entre jamais dans le code validé.
+- Un test qui ne se lance pas ne prouve rien : la remarque va au bilan.
+- L'arbitre passe en fin de lot, ou tout de suite si un ticket attend. Les contrôles repassent après sa décision, car d'autres tickets ont pu être validés entre-temps.
+- Si le relecteur ou l'arbitre ne rend aucun verdict, le ticket passe, puisque ses tests d'acceptation réussissent, et le bilan le signale.
+
+**Leçon du premier essai** : un ticket qui attend l'arbitre est ajouté plus tard au code validé. Si un autre ticket en a besoin sans le dire, il échoue. Toute dépendance doit être déclarée. L'examen difficile en avait oublié une (le ticket 4 dépend du 1).

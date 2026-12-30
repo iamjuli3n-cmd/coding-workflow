@@ -27,3 +27,12 @@ Pas de notification pour l'instant. Elle viendra avec le pilotage à distance.
 ## Mini-cours
 
 Quand une information existe à deux endroits, il faut décider lequel fait foi. Sinon, en cas de différence, personne ne sait lequel croire. Ici, c'est toujours le PC.
+
+## Codé le 2026-12-30
+
+Option `--github nom/repo`. Sans elle, rien n'est envoyé.
+
+- Une issue de ticket se ferme quand il est validé. Le bilan a sa propre issue.
+- Dans la liste des dépendances, « #2 » devient le numéro de l'issue du ticket 2. C'est la seule différence avec le fichier.
+- Les dossiers et le nom de session Windows sont retirés des commentaires et du bilan.
+- **Testé avec une imitation de GitHub**, pas encore sur le vrai repo.

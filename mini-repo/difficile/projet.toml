@@ -22,5 +22,12 @@ controles = [
 ]
 commandes_agent = ["{python} -m ruff format ."]
 
+# Le relecteur doit prouver un problème par un test, lancé puis effacé par l'orchestrateur.
+test_relecteur = "test_relecteur.py"
+commande_test_relecteur = "{python} -m pytest -x -p no:cacheprovider test_relecteur.py"
+
+regles = ["../../regles/python.md"]
+regles_erreurs = ["../../regles/python-erreurs.md"]
+
 modele = "opencode/deepseek-v4.1-flash-free"
 minutes = 30
