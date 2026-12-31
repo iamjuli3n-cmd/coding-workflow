@@ -11,6 +11,10 @@ Exécute des tickets dans l'ordre de leurs dépendances. Avec un vrai agent, Ope
 - **À faire** : passer les deux examens Python avec un vrai modèle (`orchestrateur mesurer`, ancienne et nouvelle version) et ne garder que ce qui aide. Relire `regles/python.md`.
 - **Avec la tour**, à partir du 3 ou 4 janvier 2027 : Ubuntu en dual-boot (04), Qwen4 à la place de DeepSeek (étape 3 de la conception), Docker (05).
 
+## Concevoir un projet
+
+Deux skills pour Claude Code, dans `skills/` : `/nouveau-projet` et `/nouvelle-feature`. Ils vont de l'idée aux tickets ([fiche 24](docs/decisions/24-conception-guidee.md)). Pour les installer, relier les deux dossiers à `~/.claude/skills`. Ils appellent aussi `grilling` et `codebase-design`, de [Matt Pocock](https://github.com/mattpocock/skills).
+
 ## Essayer l'interface
 
 Dans PowerShell, depuis le dossier du projet :

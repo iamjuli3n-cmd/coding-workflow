@@ -33,5 +33,6 @@ La ligne **Origine** dit qui a choisi :
 | [21](21-pr-et-ci.md) | Une PR par feature, vérifiée par GitHub Actions | Ton choix |
 | [22](22-relecture-des-tickets.md) | Un autre modèle vérifie les tickets avant de coder | Ton choix |
 | [23](23-diagnostic.md) | Un diagnostic quand un ticket bloque | Ton choix |
+| [24](24-conception-guidee.md) | Deux skills guident la conception, du besoin aux tickets | Ton choix |
 
 Une décision qui change n'est pas effacée : on ajoute la date, le nouveau choix et la raison.
